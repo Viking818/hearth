@@ -1,4 +1,16 @@
 {
+  "0.2.38": {
+    "en": [
+      "When an app sends two long conversations at once and they do not fit the model's context together, Hearth now answers them one after the other. Before, the engine failed both with \"Context size has been exceeded\".",
+      "Short requests still run side by side.",
+      "The Monitor page shows which request is waiting its turn."
+    ],
+    "ru": [
+      "Когда программа присылает два длинных разговора сразу и вместе они не помещаются в контекст модели, Hearth теперь отвечает на них по очереди. Раньше движок обрывал оба с ошибкой «Context size has been exceeded».",
+      "Короткие запросы по-прежнему идут одновременно.",
+      "На странице «Монитор» видно, какой запрос ждёт очереди."
+    ]
+  },
   "0.2.37": {
     "en": [
       "Hearth now updates itself: when a new version is out, a card appears in the sidebar, and one press installs it. Chats, models and settings stay as they are.",

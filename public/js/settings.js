@@ -410,7 +410,7 @@ export function SettingsPage({ route }) {
         <${Row} title=${t('Run several models')} text=${t('Loading another model keeps the ones already loaded. Apps choose a model by its name; the chat uses the last one loaded. Each model’s own settings are on the Models page.')}>
           <${Toggle} on=${s.multiModel} onChange=${(v) => save({ multiModel: v })} />
         <//>
-        <${Row} title=${t('Parallel slots')} text=${t('2 lets coding tools run side tasks without forgetting the main conversation, which keeps their turns fast. The slots share one context.')}>
+        <${Row} title=${t('Parallel slots')} text=${t('2 lets coding tools run side tasks without forgetting the main conversation, which keeps their turns fast. The slots share one context. Long conversations that do not fit it together are answered one after the other.')}>
           <select class="select" value=${s.parallel} onChange=${(e) => save({ parallel: Number(e.target.value) })}>${[1, 2, 3, 4].map((n) => html`<option value=${n}>${n}</option>`)}</select>
         <//>
         <${Row} title=${t('Load the last model automatically')} text=${t('When Hearth starts, and when an app calls the API.')}>

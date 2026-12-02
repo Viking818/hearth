@@ -117,6 +117,9 @@ Open **Connect apps** and copy the Claude Code block, or run `node bin/hearth.mj
   doing it. **Qwen3.6 35B A3B** or **Qwen3.8 27B** are good choices on a 48 GB Mac.
 - Hearth keeps two engine slots by default, so Claude Code's side requests don't wipe the main conversation's memory.
   Measured on an M3 Max with Gemma 4 12B: a follow-up turn took 1.7 s instead of about 50 s.
+- The slots share one context. When an app sends two long conversations at once and they do not fit it together,
+  Hearth answers them one after the other (the Monitor page shows the second as "Waiting its turn") instead of
+  letting the engine fail both with "Context size has been exceeded". Short requests still run side by side.
 
 ## Where things are
 
@@ -223,6 +226,7 @@ server/            Node server, no dependencies
   app-update.mjs     Hearth's own updates: looks at the GitHub release, downloads, checks, installs
   api.mjs            /v1 OpenAI + Anthropic API: forwards to the engine, adds date, assistant and memory to chats
   engine.mjs         starts/stops llama-server with the chosen model
+  pool.mjs           the turn-taking for long requests when the engine's slots share one context
   speed.mjs          guess-and-check decoding: MTP drafts and guesses from the text
   model-settings.mjs each model's own settings, saved sets of settings
   speedtest.mjs      the speed test

@@ -17,6 +17,7 @@ import { t } from './i18n.mjs';
 import { speculativeArgs, engineHelp } from './speed.mjs';
 import { getModelSettings, effectiveOptions } from './model-settings.mjs';
 import { importModel, serveCommand, adaptBody } from './colibri.mjs';
+import { createGate, tokensNeeded } from './pool.mjs';
 
 const LOG_MAX = 1500;
 const PID_FILE = path.join(DIRS.data, 'engine.pid'); // one line per running engine
@@ -78,7 +79,18 @@ export async function resolveEngine(name) {
     if (r?.state.status !== 'ready') return null;
     const colibri = r.kind === 'colibri';
     // adapt(body): a request in llama.cpp's dialect, in this engine's.
-    return { id: r.model.id, url: `http://127.0.0.1:${r.state.port}`, headers: (extra = {}) => ({ authorization: `Bearer ${r.key}`, ...extra }), state: r.state, kind: colibri ? 'colibri' : 'llama', adapt: colibri ? (b) => adaptBody(b, modelAlias(r.model)) : (b) => b };
+    // enter(body, signal, note): waits until the engine's shared context has room for this request beside the ones it
+    // is answering (pool.mjs), and gives the function to call when the request is over. While it waits, note.waiting
+    // is true (the Monitor page shows it). Colibri lines requests up itself.
+    const enter = async (body, signal, note = {}) => {
+      note.waiting = true;
+      try {
+        return await r.gate.enter({ pool: colibri ? 0 : r.state.ctx, slots: r.state.parallel, need: tokensNeeded(body, r.state.ctx), signal });
+      } finally {
+        note.waiting = false;
+      }
+    };
+    return { id: r.model.id, url: `http://127.0.0.1:${r.state.port}`, headers: (extra = {}) => ({ authorization: `Bearer ${r.key}`, ...extra }), state: r.state, kind: colibri ? 'colibri' : 'llama', adapt: colibri ? (b) => adaptBody(b, modelAlias(r.model)) : (b) => b, enter };
   }
   return null;
 }
@@ -240,7 +252,7 @@ export async function startEngine(model) {
     x.cancelled = true;
     runs.delete(x.model.id);
   }
-  const r = { model, sig, state: { ...emptyState(), status: 'starting', model, startedAt: Date.now() }, child: null, exited: null, key: uid(32), planInput: null, cancelled: false };
+  const r = { model, sig, state: { ...emptyState(), status: 'starting', model, startedAt: Date.now() }, child: null, exited: null, key: uid(32), planInput: null, cancelled: false, gate: createGate() };
   runs.set(model.id, r);
   primary = model.id;
   r.starting = (async () => {

@@ -444,6 +444,7 @@ export default {
   'Update to b{build}': 'Обновить до b{build}',
   'Could not reach GitHub: {err}': 'Не удалось связаться с GitHub: {err}',
   Running: 'Работает',
+  'Waiting its turn': 'Ждёт очереди',
   Loading: 'Загружается',
   Stopping: 'Останавливается',
   'Loaded now': 'Загружено сейчас',
@@ -770,8 +771,8 @@ export default {
   'Cheap guesses for the next words, checked by the model in one go. Same answers, often faster for code and repeated text. Hearth turns it on only where it helps.':
     'Быстрые догадки о следующих словах, которые модель проверяет за один проход. Ответы те же, но для кода и повторяющегося текста часто быстрее. Hearth включает это только там, где помогает.',
   'Parallel slots': 'Параллельные слоты',
-  '2 lets coding tools run side tasks without forgetting the main conversation, which keeps their turns fast. The slots share one context.':
-    'При 2 инструменты кода могут выполнять побочные задачи, не забывая основной разговор, — так их ходы остаются быстрыми. Слоты делят один контекст.',
+  '2 lets coding tools run side tasks without forgetting the main conversation, which keeps their turns fast. The slots share one context. Long conversations that do not fit it together are answered one after the other.':
+    'При 2 инструменты кода могут выполнять побочные задачи, не забывая основной разговор, — так их ходы остаются быстрыми. Слоты делят один контекст. Длинные разговоры, которые не помещаются в него вместе, получают ответ по очереди.',
   'Load the last model automatically': 'Загружать последнюю модель автоматически',
   'When Hearth starts, and when an app calls the API.': 'При запуске Hearth и когда приложение обращается к API.',
   'Once a day Hearth looks for a newer Hearth, a newer engine and changed model files, and shows what it found. Nothing installs by itself.':

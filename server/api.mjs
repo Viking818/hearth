@@ -254,6 +254,26 @@ export async function handleApi(req, res, url) {
     if (!res.writableFinished) controller.abort(); // the app hung up: stop generating
   });
 
+  // Two long conversations at once do not fit the engine's shared context, and the engine would fail both: this one
+  // waits until the ones before it leave room (pool.mjs). Counting tokens takes no context.
+  let leave = () => {};
+  if (!countOnly) {
+    try {
+      leave = await target.enter(body, controller.signal, r);
+    } catch {
+      finishRequest(r, { status: 'cancelled', error: 'Stopped' }); // the app hung up while it waited
+      return res.end();
+    }
+  }
+  try {
+    return await forward({ req, res, url, p, kind, body, target, controller, r });
+  } finally {
+    leave();
+  }
+}
+
+// Sends a request to the engine and passes its answer back, reading the numbers for the Monitor on the way.
+async function forward({ req, res, url, p, kind, body, target, controller, r }) {
   let upstream;
   try {
     upstream = await fetchLong(`${target.url}${p}${url.search}`, {

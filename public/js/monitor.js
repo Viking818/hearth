@@ -69,7 +69,7 @@ function Requests({ requests }) {
           <td>${new Date(r.at).toLocaleTimeString(locale())}</td>
           <td>${r.client === 'Hearth chat' ? t('Hearth chat') : r.client}${r.model && many ? html`<div class="faint" style="font-size:12px">${r.model}</div>` : ''}</td>
           <td class="muted">${r.api === 'anthropic' ? 'Anthropic' : r.path?.includes('responses') ? 'Responses' : 'OpenAI'}</td>
-          <td><span class=${`badge ${r.status === 'done' ? 'ok' : r.status === 'running' ? 'accent' : r.status === 'cancelled' ? '' : 'bad'}`}>${{ done: t('Done'), running: t('Running'), error: t('Error'), cancelled: t('Stopped') }[r.status] || r.status}</span></td>
+          <td><span class=${`badge ${r.status === 'done' ? 'ok' : r.status === 'running' ? 'accent' : r.status === 'cancelled' ? '' : 'bad'}`}>${r.status === 'running' && r.waiting ? t('Waiting its turn') : { done: t('Done'), running: t('Running'), error: t('Error'), cancelled: t('Stopped') }[r.status] || r.status}</span></td>
           <td class="num">${fmtNum(r.promptTokens)}</td>
           <td class="num">${fmtNum(r.cachedTokens)}</td>
           <td class="num">${fmtNum(r.outputTokens)}</td>

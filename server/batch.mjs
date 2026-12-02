@@ -211,15 +211,19 @@ async function runItem(job, it, signal) {
   };
   const r = beginRequest({ api: 'openai', path: '/v1/chat/completions', client: t('Batch'), stream: false });
   let res;
+  let leave = () => {};
   try {
     const target = await resolveEngine('');
     if (!target) throw new Error(t('No model is loaded. Open Hearth and pick a model.'));
+    leave = await target.enter(body, signal, r); // waits its turn behind a long conversation the engine has no room beside
     res = await fetch(`${target.url}/v1/chat/completions`, { method: 'POST', headers: target.headers({ 'content-type': 'application/json' }), body: JSON.stringify(target.adapt(body)), signal });
   } catch (err) {
+    leave();
     finishRequest(r, { status: signal.aborted ? 'cancelled' : 'error', error: String(err.message || err) });
     throw err;
   }
   const j = await res.json().catch(() => null);
+  leave();
   const tm = j?.timings || {};
   finishRequest(r, { status: res.ok ? 'done' : 'error', promptTokens: (tm.prompt_n || 0) + (tm.cache_n || 0), cachedTokens: tm.cache_n || 0, outputTokens: tm.predicted_n || j?.usage?.completion_tokens || 0, tokPerSec: tm.predicted_per_second || 0, error: res.ok ? '' : j?.error?.message || `HTTP ${res.status}` });
   if (!res.ok) throw new Error(explainEngineError(j?.error?.message) || t('The model answered with an error ({status}).', { status: res.status }));

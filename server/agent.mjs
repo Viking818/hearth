@@ -36,11 +36,20 @@ function lastModelFinder(last) {
   return list.find((m) => m.id === last.id) || list.find((m) => m.path === last.path) || null;
 }
 
-async function engineCall(body, signal) {
+async function engineCall(body, signal, note) {
   if (!(await ensureEngine(lastModelFinder))) throw new Error(t('No model is loaded. Open Hearth and pick a model.'));
   const target = await resolveEngine('');
   if (!target) throw new Error(t('No model is loaded. Open Hearth and pick a model.'));
-  return fetchLong(`${target.url}/v1/chat/completions`, { method: 'POST', headers: target.headers({ 'content-type': 'application/json' }), body: JSON.stringify(target.adapt(body)), signal });
+  // Waits its turn when this conversation and the ones the engine is answering do not fit its context together.
+  const leave = await target.enter(body, signal, note);
+  try {
+    const res = await fetchLong(`${target.url}/v1/chat/completions`, { method: 'POST', headers: target.headers({ 'content-type': 'application/json' }), body: JSON.stringify(target.adapt(body)), signal });
+    res.leave = leave; // askModel calls it once the answer is read
+    return res;
+  } catch (err) {
+    leave();
+    throw err;
+  }
 }
 
 let modelCall = engineCall;
@@ -124,13 +133,14 @@ async function askModel(bot, messages, tools, { signal, thinking = false, maxTok
   const r = beginRequest({ api: 'openai', path: '/v1/chat/completions', client: `${t('Bot')}: ${bot.name}`.slice(0, 40), stream: true });
   let res;
   try {
-    res = await modelCall(body, signal);
+    res = await modelCall(body, signal, r);
   } catch (err) {
     finishRequest(r, { status: signal?.aborted ? 'cancelled' : 'error', error: String(err.message || err) });
     throw err;
   }
   if (!res.ok) {
     const text = await res.text().catch(() => '');
+    res.leave?.();
     let msg = '';
     try {
       msg = JSON.parse(text).error?.message || '';
@@ -163,6 +173,8 @@ async function askModel(bot, messages, tools, { signal, thinking = false, maxTok
   } catch (err) {
     finishRequest(r, { status: signal?.aborted ? 'cancelled' : 'error', error: String(err.message || err) });
     throw err;
+  } finally {
+    res.leave?.(); // the engine has room for the next conversation
   }
 }
 
