@@ -7,6 +7,11 @@ import { t, tn } from './i18n.js';
 export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 const PREVIEWABLE = new Set(['html', 'htm', 'svg', 'xml-svg']);
+// A code block Hearth can show as a page or a drawing.
+export const isPreviewable = (block) => {
+  const lang = (block?.lang || '').toLowerCase();
+  return PREVIEWABLE.has(lang) || (lang === 'xml' && /^\s*<svg/i.test(block.code));
+};
 export const LANG_FILE = { html: 'index.html', htm: 'index.html', svg: 'drawing.svg', css: 'style.css', js: 'script.js', javascript: 'script.js', python: 'main.py', py: 'main.py' };
 
 // ---- Simple math: models often write LaTeX like $12 \div 3 = 4$; show it as readable text ----
@@ -193,7 +198,7 @@ function kb(n) {
 
 function codeBlock(block, i) {
   const lang = (block.lang || '').toLowerCase();
-  const isPreview = PREVIEWABLE.has(lang) || (lang === 'xml' && /^\s*<svg/i.test(block.code));
+  const isPreview = isPreviewable(block);
   const bytes = new Blob([block.code]).size;
   const lines = block.code.split('\n').length;
   if (isPreview && lines >= 8) {
@@ -305,10 +310,9 @@ function renderList(lines, blocks) {
     .join('')}</${tag}>`;
 }
 
-/**
- * Returns { html, blocks } where blocks = [{ lang, code, closed }] for copy/preview buttons.
- */
-export function renderMarkdown(src = '') {
+// The text split into its lines and its fenced code blocks ([{ lang, code, closed }]); a block's place in the lines
+// is marked.
+function splitBlocks(src = '') {
   const blocks = [];
   const lines = [];
   const all = String(src).replace(/\r\n?/g, '\n').split('\n');
@@ -333,8 +337,19 @@ export function renderMarkdown(src = '') {
     blocks.push({ lang: m[3] || '', code: body.join('\n'), closed });
     lines.push(`\u0001CODE${blocks.length - 1}`);
   }
+  return { lines, blocks };
+}
+
+/**
+ * Returns { html, blocks } where blocks = [{ lang, code, closed }] for copy/preview buttons.
+ */
+export function renderMarkdown(src = '') {
+  const { lines, blocks } = splitBlocks(src);
   return { html: renderBlocks(lines, blocks), blocks };
 }
+
+// Only the code blocks of an answer, numbered as renderMarkdown numbers them (nothing is drawn).
+export const codeBlocks = (src = '') => splitBlocks(src).blocks;
 
 // The page to show in the preview pane: the last HTML/SVG block, with the answer's CSS/JS blocks folded in.
 export function previewFrom(blocks) {

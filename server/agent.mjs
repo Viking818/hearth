@@ -8,6 +8,7 @@
 // part of the conversation into short notes and goes on from those.
 import fs from 'node:fs';
 import { withCutNote } from '../public/js/cut.js';
+import { safeArguments } from '../public/js/calls.js';
 import path from 'node:path';
 import { DIRS, getSettings } from './settings.mjs';
 import { engineState, ensureEngine, resolveEngine, explainEngineError } from './engine.mjs';
@@ -406,7 +407,8 @@ async function runTurn(bot, task, cur) {
       break;
     }
     const ids = out.calls.map((c) => c.id || `call_${uid(8)}`);
-    task.convo.push({ role: 'assistant', content: out.content || '', tool_calls: out.calls.map((c, i) => ({ id: ids[i], type: 'function', function: { name: c.name, arguments: c.arguments || '{}' } })) });
+    // A call that is not valid JSON goes back as "{}": the engine refuses a conversation with a broken call in it.
+    task.convo.push({ role: 'assistant', content: out.content || '', tool_calls: out.calls.map((c, i) => ({ id: ids[i], type: 'function', function: { name: c.name, arguments: safeArguments(c.arguments) } })) });
     if (out.content.trim()) reply.steps.push({ id: uid(6), name: 'note', title: out.content.trim().slice(0, 400), icon: 'message-square', status: 'note' });
     for (const [i, c] of out.calls.entries()) {
       const tool = tools.find((x) => x.name === c.name);

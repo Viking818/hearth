@@ -774,8 +774,8 @@ export default {
     'При 2 инструменты кода могут выполнять побочные задачи, не забывая основной разговор, — так их ходы остаются быстрыми. Слоты делят один контекст.',
   'Load the last model automatically': 'Загружать последнюю модель автоматически',
   'When Hearth starts, and when an app calls the API.': 'При запуске Hearth и когда приложение обращается к API.',
-  'Once a day Hearth looks for a newer engine and for changed model files, and shows them on the Models page. Nothing installs by itself.':
-    'Раз в день Hearth ищет новый движок и изменённые файлы моделей и показывает их на странице «Модели». Сам ничего не устанавливает.',
+  'Once a day Hearth looks for a newer Hearth, a newer engine and changed model files, and shows what it found. Nothing installs by itself.':
+    'Раз в день Hearth смотрит, не вышли ли новая версия Hearth, новый движок и не изменились ли файлы моделей, и показывает, что нашёл. Само ничего не устанавливается.',
   'Think by default': 'Размышления по умолчанию',
   'New chats start with the Think switch on.': 'Новые чаты начинаются с включёнными размышлениями.',
   'The chat keeps in mind the facts on the Memory page (your name, your business, how you like answers).': 'Чат помнит факты со страницы «Память» (ваше имя, ваш бизнес, какие ответы вам нравятся).',
@@ -1806,4 +1806,84 @@ export default {
   'This model has a file with a name Hearth does not accept: {name}': 'У этой модели есть файл с именем, которое Hearth не принимает: {name}',
   'I could not get the picture.': 'Не удалось получить картинку.',
   'The tool “{name}” was not run: it needs your approval first.': 'Инструмент «{name}» не запущен: сначала нужно ваше разрешение.',
+  // ---- Chat details panel (0.2.35) ----
+  'Chat details': 'О чате',
+  Environment: 'Окружение',
+  'No folders to read yet': 'Папок для чтения пока нет',
+  'Phone access': 'Доступ с телефона',
+  'On: the code to scan is in Settings': 'Включён: код для телефона в Настройках',
+  Context: 'Контекст',
+  'About {used} of {total} tokens: how much of the chat the model keeps in mind.': 'Около {used} из {total} токенов: столько переписки модель держит в памяти.',
+  'Shown after the first answer.': 'Появится после первого ответа.',
+  'Needs sign-in': 'Нужен вход',
+  'Tools are off': 'Инструменты выключены',
+  'None yet': 'Пока нет',
+  'Show fewer': 'Свернуть',
+  'Show all ({n})': 'Показать все ({n})',
+  Drawing: 'Рисунок',
+  'Made in this chat': 'Создано в этом чате',
+  'Pages, drawings and pictures the model makes in this chat are listed here.': 'Здесь появятся страницы, рисунки и картинки, которые модель сделает в этом чате.',
+  'Added by you': 'Добавлено вами',
+  'Show in the chat': 'Показать в чате',
+  '{n} to sign in': ['{n} ждёт входа', '{n} ждут входа', '{n} ждут входа'],
+  '{n} with an error': ['{n} с ошибкой', '{n} с ошибкой', '{n} с ошибкой'],
+  '{n} connected': ['{n} подключён', '{n} подключено', '{n} подключено'],
+
+  // ---- A runaway tool call, a skill name several plugins share, pages in the chat (0.2.36) ----
+  'The model wrote a tool call so long that it hit the length limit, so it was stopped. Ask again, or ask for a smaller piece at a time.':
+    'Модель писала вызов инструмента так долго, что упёрлась в предел длины, и её остановили. Спросите ещё раз или попросите делать по частям.',
+  'When the user asks for a web page, a game or a drawing, write the whole HTML or SVG in one code block in your answer. Hearth shows it beside the chat, where the user can try it at once and save it as a file. You have no tool that writes files in this chat, so do not look for one.':
+    'Когда пользователь просит веб-страницу, игру или рисунок, напиши весь HTML или SVG одним блоком кода в ответе. Hearth показывает его рядом с чатом: там пользователь сразу может попробовать его и сохранить как файл. Инструмента, который записывает файлы, в этом чате у тебя нет, не ищи его.',
+  'Several skills are named “{name}”: {list}. Call it again with the full name of the one that fits the task, or go on without a skill.':
+    'Навыков с именем «{name}» несколько: {list}. Вызови ещё раз с полным именем того, который подходит к задаче, или продолжай без навыка.',
+
+  // ---- Hearth updates itself from its GitHub releases (0.2.37) ----
+  'The update could not be installed: {error}': 'Не удалось установить обновление: {error}',
+  'the model is answering': 'модель отвечает',
+  'a bot is working on a task': 'бот выполняет задачу',
+  'a download is running': 'идёт загрузка',
+  'Hearth {version}': 'Hearth {version}',
+  'Last time this version did not start, and Hearth went back to the one before. You can try once more.':
+    'В прошлый раз эта версия не запустилась, и Hearth вернулся на прежнюю. Можно попробовать ещё раз.',
+  'Hearth restarts to update, which takes about half a minute. Chats, models and settings stay as they are.':
+    'Для обновления Hearth перезапустится, это займёт около полминуты. Чаты, модели и настройки останутся как есть.',
+  'Update now': 'Обновить сейчас',
+  Later: 'Позже',
+  'Hearth is busy': 'Hearth сейчас занят',
+  'Right now {what}. Updating restarts Hearth and stops that. Update anyway?': 'Сейчас {what}. Обновление перезапустит Hearth и прервёт это. Всё равно обновить?',
+  ', and ': ' и ',
+  'Update anyway': 'Всё равно обновить',
+  'Updating to Hearth {version}…': 'Обновление до Hearth {version}…',
+  'Hearth is restarting. This window comes back by itself in about half a minute.': 'Hearth перезапускается. Это окно вернётся само примерно через полминуты.',
+  'The update did not start': 'Обновление не запустилось',
+  'Hearth {version} is out': 'Вышел Hearth {version}',
+  'Needs the setup program': 'Нужна программа установки',
+  'Not installed: it did not pass the check': 'Не установлено: не прошло проверку',
+  'Hearth runs the version before': 'Hearth работает на прежней версии',
+  'You have the newest Hearth.': 'У вас самая новая версия Hearth.',
+  'This Hearth runs from its source code, so it is updated the way it was got (for example with git pull).':
+    'Этот Hearth запущен из исходного кода, поэтому обновляется так же, как был получен (например, через git pull).',
+  'Hearth {version} is ready to install. It takes about half a minute; chats, models and settings stay.':
+    'Hearth {version} готов к установке. Это займёт около полминуты; чаты, модели и настройки останутся.',
+  'Hearth {version} is out. This one cannot be installed from inside: download the setup program from the release page and run it.':
+    'Вышел Hearth {version}. Эту версию нельзя поставить изнутри: скачайте программу установки со страницы выпуска и запустите её.',
+  'Hearth {version} is out, but its update did not pass Hearth’s check, so it was not installed. Do not install this version by hand either; wait for the next one.':
+    'Вышел Hearth {version}, но его обновление не прошло проверку Hearth, поэтому не установлено. Не ставьте эту версию и вручную: дождитесь следующей.',
+  'Hearth {version} is out, but its update did not download ({error}). Hearth will try again.':
+    'Вышел Hearth {version}, но его обновление не скачалось ({error}). Hearth попробует ещё раз.',
+  'Hearth {version} was installed but did not start, so Hearth went back to this version.':
+    'Hearth {version} был установлен, но не запустился, поэтому Hearth вернулся на эту версию.',
+  'Hearth did not come back': 'Hearth не вернулся',
+  'Start Hearth again from its icon. If it then shows the version before, the update did not start, and Hearth will say so.':
+    'Запустите Hearth снова его значком. Если он покажет прежнюю версию, значит обновление не запустилось, и Hearth об этом скажет.',
+  'An update in Hearth’s data folder was changed after it was installed, so Hearth started the version before it. The next update replaces it.':
+    'Обновление в папке данных Hearth было изменено после установки, поэтому Hearth запустил предыдущую версию. Следующее обновление его заменит.',
+  'Could not look for a newer Hearth: {error}': 'Не удалось проверить, есть ли новая версия Hearth: {error}',
+  'Hearth does not look for updates by itself (the switch is in Settings, Running models).':
+    'Hearth не проверяет обновления сам (переключатель в Настройках, раздел «Запуск моделей»).',
+  'Hearth looks for a newer version once a day.': 'Hearth проверяет, нет ли новой версии, раз в день.',
+  'Release page': 'Страница выпуска',
+  'Looking…': 'Проверяю…',
+  'Check now': 'Проверить сейчас',
+  'Looked for updates.': 'Проверка обновлений завершена.',
 };

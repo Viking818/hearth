@@ -1,25 +1,17 @@
 // Where Hearth keeps its files, and the user's settings.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJson, writeJson, uid, keepPrivate } from './util.mjs';
+import { dataDir } from './boot.mjs';
 
 export const APP_NAME = 'Hearth';
-export const APP_VERSION = '0.2.34';
+export const APP_VERSION = '0.2.37';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Big files (models, engines) must never land in an iCloud/OneDrive-synced folder like the Desktop,
-// so data goes to the usual per-user app folder of each system.
-function defaultDataDir() {
-  if (process.env.HEARTH_DATA_DIR) return path.resolve(process.env.HEARTH_DATA_DIR);
-  const home = os.homedir();
-  if (process.platform === 'darwin') return path.join(home, 'Library', 'Application Support', APP_NAME);
-  if (process.platform === 'win32') return path.join(process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), APP_NAME);
-  return path.join(process.env.XDG_DATA_HOME || path.join(home, '.local', 'share'), 'hearth');
-}
-
-export const DATA = defaultDataDir();
+// so data goes to the usual per-user app folder of each system (boot.mjs: the starter needs the same answer).
+export const DATA = dataDir();
 export const DIRS = {
   data: DATA,
   models: path.join(DATA, 'models'),

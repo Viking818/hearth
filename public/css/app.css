@@ -214,6 +214,15 @@ code, pre, kbd { font-family: var(--mono); }
 .model-card .mc-icon { position: relative; width: 30px; height: 30px; border-radius: 9px; background: var(--panel); display: grid; place-items: center; color: var(--text-2); flex: none; }
 .model-card .mc-name { font-weight: 600; font-size: 14px; }
 .model-card .mc-sub { font-size: 12.5px; color: var(--muted); }
+/* Hearth's own update: the same card, in the accent colour while an update waits for one press */
+.update-card { width: 100%; }
+.update-card.ready { border-color: var(--accent); }
+.update-card.ready .mc-icon { color: var(--accent); }
+.update-card.ready .mc-sub { color: var(--accent); font-weight: 600; }
+.dialog-list { margin: -8px 0 18px; padding-left: 20px; color: var(--text-2); max-height: 40vh; overflow-y: auto; }
+.dialog-list li { margin: 4px 0; }
+.overlay.updating { z-index: 200; }
+.overlay.updating h3 { display: flex; align-items: center; gap: 10px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); display: inline-block; flex: none; }
 .dot.ready { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
 .dot.starting, .dot.reading, .dot.generating { background: var(--warn); animation: pulse 1.2s ease-in-out infinite; }
@@ -531,6 +540,47 @@ code, pre, kbd { font-family: var(--mono); }
 .preview-body pre { margin: 0; height: 100%; overflow: auto; padding: 16px 18px; background: var(--code-bg); color: var(--code-text); font-size: 13px; line-height: 1.6; }
 .preview-badge { position: absolute; top: 12px; left: 12px; z-index: 2; }
 .preview.full { position: fixed; inset: 0; z-index: 50; width: auto !important; }
+
+/* ---- Chat details: a panel at the side of the chat (0.2.35) ---- */
+.chat-info { width: 320px; flex: none; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--bg); }
+.ci-head { height: 62px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 18px; border-bottom: 1px solid var(--border); font-size: 15px; }
+.ci-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 0 24px; }
+.ci-sec { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--border); }
+.ci-sec:first-child { border-top: 0; }
+.ci-sec h3 { margin: 0; font-size: 12px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: 0.04em; }
+.ci-sec .btn { align-self: flex-start; }
+.ci-line { display: flex; align-items: center; gap: 8px; min-height: 22px; color: var(--faint); }
+.ci-line.link:hover h3, .ci-line.link:hover { color: var(--text); }
+.ci-row { display: flex; align-items: center; gap: 12px; min-height: 40px; font-size: 14.5px; color: var(--text); min-width: 0; }
+.ci-row > .ico { color: var(--muted); flex: none; }
+.ci-row.link { margin: 0 -8px; padding: 4px 8px; border-radius: 9px; }
+.ci-row.link:hover { background: var(--hover); }
+.ci-row.small { min-height: 30px; gap: 10px; font-size: 14px; }
+.ci-row .icon-btn { margin: -4px -6px -4px 0; }
+.ci-name { color: inherit; }
+.ci-name:hover { text-decoration: underline; }
+.ci-sub { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.ci-row.small > .ci-sub, .ci-open > .ci-sub { flex: none; white-space: nowrap; }
+.ci-num { font-size: 13.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ci-note { font-size: 13px; color: var(--muted); }
+.ci-note.warn { color: var(--warn); }
+.ci-meter { width: 46px; height: 8px; border-radius: 999px; background: var(--border); overflow: hidden; flex: none; }
+.ci-meter i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.3s; }
+.ci-meter.high i { background: var(--warn); }
+.ci-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left; padding: 5px 8px; margin: 0 -8px; border-radius: 9px; font-size: 14px; color: var(--text); }
+.ci-open:hover { background: var(--hover); }
+.ci-open > .ico { color: var(--muted); flex: none; }
+.ci-open img { width: 22px; height: 22px; border-radius: 5px; object-fit: cover; flex: none; background: var(--panel); }
+.ci-more { align-self: flex-start; font-size: 13px; color: var(--muted); padding: 2px 0; }
+.ci-more:hover { color: var(--text); }
+@media (max-width: 900px) { .chat-info { position: fixed; inset: 0; z-index: 55; width: auto; } }
+/* With a panel at the side the chat column is narrow: the message box's buttons wrap instead of running under the panel. */
+.chat-wrap.with-side .composer-row { flex-wrap: wrap; }
+@media (max-width: 1320px) {
+  .chat-wrap.with-side .chip-btn .chip-label { display: none; }
+  .chat-wrap.with-side .chip-btn.on .chip-label { display: inline; }
+  .chat-wrap.with-side .chat-head .hide-narrow { display: none; }
+}
 
 /* Popover menus */
 .pop-anchor { position: relative; }

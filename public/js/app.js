@@ -3,6 +3,7 @@ import { html, render, useEffect, useState, useRef } from '../vendor/preact-htm.
 import { Icon } from './icons.js';
 import { t, setLang, pickLang, locale } from './i18n.js';
 import { useStore, set, go, parseRoute, refreshStatus, refreshModels, refreshChats, refreshAssistants, refreshUpdates, refreshBots, pollEngine, api, toastError, modelLabel, getState } from './store.js';
+import { UpdateCard, Updating } from './app-update.js';
 import { Dialogs, Toasts, confirmDialog, engineDot } from './ui.js';
 import { ChatPage } from './chat.js';
 import { ModelsPage } from './models.js';
@@ -176,6 +177,7 @@ function Sidebar() {
       <button class="pop-item danger" onClick=${(e) => del(e, menu.c)}><${Icon} name="trash" size="sm" /> ${t('Delete chat')}</button>
     </div>`}
     <div class="sb-bottom">
+      <${UpdateCard} />
       <${ModelCard} />
       ${nav('bots', 'bot', t('Bots'), bots?.unread > 0, bots?.working ? html`<${Icon} name="loader" cls="spin" size="sm" />` : null, t('New results from bots'))}
       ${nav('artifacts', 'layout-grid', t('Artifacts'))}
@@ -240,6 +242,7 @@ function App() {
     </main>
     ${modelSettings && html`<${ModelSettingsDialog} model=${modelSettings} onClose=${() => set({ modelSettings: null })} />`}
     <${Palette} />
+    <${Updating} />
     <${Dialogs} />
     <${Toasts} />
   </div>`;

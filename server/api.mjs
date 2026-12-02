@@ -129,6 +129,9 @@ export function addChatContext(body, ctx) {
       if (names) parts.push(names);
     }
   }
+  // How a page reaches the user here. Without this a model looks for a tool that writes files, finds none, and
+  // tells the user to copy the code into a text editor (or, worse, puts the whole page into a made-up tool call).
+  if (!ctx.voice) parts.push(t('When the user asks for a web page, a game or a drawing, write the whole HTML or SVG in one code block in your answer. Hearth shows it beside the chat, where the user can try it at once and save it as a file. You have no tool that writes files in this chat, so do not look for one.'));
   const user = getSettings().systemPrompt;
   if (user) parts.push(user);
   if (ctx.memory !== false) {

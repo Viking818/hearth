@@ -1,0 +1,18 @@
+{
+  "0.2.37": {
+    "en": [
+      "Hearth now updates itself: when a new version is out, a card appears in the sidebar, and one press installs it. Chats, models and settings stay as they are.",
+      "Every update is signed, and Hearth checks the signature before installing and again on every start.",
+      "A model that loses its way no longer writes one endless tool call: an answer has a length limit now.",
+      "Games and pages the model writes start in the preview even when they keep a score in the browser's storage.",
+      "A new Chat details panel: the model, context use, connectors, and everything made in the chat."
+    ],
+    "ru": [
+      "Hearth теперь обновляется сам: когда выходит новая версия, в боковой панели появляется карточка, и одно нажатие ставит её. Чаты, модели и настройки остаются как есть.",
+      "Каждое обновление подписано, и Hearth проверяет подпись перед установкой и при каждом запуске.",
+      "Модель, которая сбилась с пути, больше не пишет один бесконечный вызов инструмента: у ответа теперь есть предел длины.",
+      "Игры и страницы, которые пишет модель, запускаются в окне просмотра, даже если хранят счёт в памяти браузера.",
+      "Новая панель «О чате»: модель, заполненность контекста, коннекторы и всё, что сделано в чате."
+    ]
+  }
+}

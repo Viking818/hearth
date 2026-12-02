@@ -8,6 +8,7 @@ import { ShortcutSettings } from './palette.js';
 import { notifyPrefs, setNotifyPref, canNotify, askToNotify, chime } from './notify.js';
 import { canSpeak, voicesFor, speak, stopSpeaking } from './voice.js';
 import { Downloads } from './models.js';
+import { UpdateRow, checkNow } from './app-update.js';
 
 const CTX = [8192, 16384, 32768, 65536, 131072, 262144];
 
@@ -320,6 +321,7 @@ export function SettingsPage({ route }) {
   const [token, setToken] = useState('');
   const [newDir, setNewDir] = useState('');
   const [np, setNp] = useState(notifyPrefs);
+  const [looking, setLooking] = useState(false);
   const top = useRef(null);
   useEffect(() => {
     api('/api/engines').then((r) => setEngines(r.engines)).catch(() => {});
@@ -414,7 +416,7 @@ export function SettingsPage({ route }) {
         <${Row} title=${t('Load the last model automatically')} text=${t('When Hearth starts, and when an app calls the API.')}>
           <${Toggle} on=${s.autoLoad} onChange=${(v) => save({ autoLoad: v })} />
         <//>
-        <${Row} title=${t('Check for updates')} text=${t('Once a day Hearth looks for a newer engine and for changed model files, and shows them on the Models page. Nothing installs by itself.')}>
+        <${Row} title=${t('Check for updates')} text=${t('Once a day Hearth looks for a newer Hearth, a newer engine and changed model files, and shows what it found. Nothing installs by itself.')}>
           <${Toggle} on=${s.checkUpdates} onChange=${(v) => save({ checkUpdates: v })} />
         <//>
       </div>
@@ -511,6 +513,7 @@ export function SettingsPage({ route }) {
         <${Row} title=${`Hearth ${status.app.version}`} text=${t('Node {node} · {os} · data in {dir}', { node: status.app.node, os: status.hardware.osName, dir: s.dataDir })}>
           ${isLocal && html`<button class="btn sm" onClick=${() => api('/api/reveal', { method: 'POST', body: { what: 'data' } })}><${Icon} name="folder" size="sm" /> ${t('Data folder')}</button>`}
         <//>
+        <${UpdateRow} Row=${Row} checking=${looking} onCheck=${async () => { setLooking(true); await checkNow(); setLooking(false); }} />
         ${isLocal && html`<${Row} title=${t('Quit Hearth')} text=${t('Stops the model and the app.')}>
           <button class="btn sm danger" onClick=${quit}><${Icon} name="power" size="sm" /> ${t('Quit')}</button>
         <//>`}

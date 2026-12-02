@@ -27,7 +27,7 @@ export function Popover({ button, children, align = 'left', cls = '' }) {
   </div>`;
 }
 
-// confirmDialog({ title, text, ok, danger }) → Promise<boolean>
+// confirmDialog({ title, text, list, ok, cancel, danger }) → Promise<boolean>  (list: lines shown as a list under the text)
 export function confirmDialog(opts) {
   return new Promise((resolve) => {
     set({ dialog: { ...opts, resolve } });
@@ -60,6 +60,7 @@ export function Dialogs() {
     <form class="dialog" onSubmit=${(e) => { e.preventDefault(); close(isPrompt ? value : true); }}>
       <h3>${d.title}</h3>
       ${d.text && html`<p>${d.text}</p>`}
+      ${d.list?.length > 0 && html`<ul class="dialog-list">${d.list.map((line) => html`<li>${line}</li>`)}</ul>`}
       ${isPrompt &&
       (d.multiline
         ? html`<textarea ref=${inputRef} class="textarea" value=${value} onInput=${(e) => setValue(e.target.value)} style="margin-bottom:18px;min-height:140px"></textarea>`

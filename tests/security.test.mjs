@@ -104,7 +104,7 @@ test('an address is handed to the system without a command line, and network pat
   assert.deepEqual(util.openCommand(url, 'win32'), ['rundll32.exe', ['url.dll,FileProtocolHandler', url]], 'no cmd.exe, so %NAME% is never filled in');
   assert.deepEqual(util.openCommand(url, 'darwin'), ['open', [url]]);
   assert.deepEqual(util.openCommand(url, 'linux'), ['xdg-open', [url]]);
-  for (const src of ['oauth.mjs', 'index.mjs']) assert.ok(!/spawn\(\s*'cmd'/.test(fs.readFileSync(new URL(`../server/${src}`, import.meta.url), 'utf8')), `${src} starts nothing through cmd`);
+  for (const src of ['oauth.mjs', 'main.mjs', 'index.mjs']) assert.ok(!/spawn\(\s*'cmd'/.test(fs.readFileSync(new URL(`../server/${src}`, import.meta.url), 'utf8')), `${src} starts nothing through cmd`);
   assert.equal(util.isNetworkPath('\\\\evil-host\\share\\x.txt'), true);
   assert.equal(util.isNetworkPath('//evil-host/share/x.txt'), true);
   assert.equal(util.isNetworkPath('/Users/me/notes.txt'), false);

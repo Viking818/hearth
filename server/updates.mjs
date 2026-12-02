@@ -1,5 +1,5 @@
-// Looks for a newer engine and for changed model files on Hugging Face: soon after start, then once a day.
-// Nothing is installed by itself; the Models page offers the update.
+// Looks for a newer Hearth (app-update.mjs), a newer engine and changed model files on Hugging Face: soon after
+// start, then once a day. Nothing is installed by itself; the page offers the update.
 import fs from 'node:fs';
 import path from 'node:path';
 import { getSettings, modelsDir } from './settings.mjs';
@@ -9,17 +9,19 @@ import { listLocalModels } from './models.mjs';
 import { modelParts } from './gguf.mjs';
 import { hfTree } from './catalog.mjs';
 import { sdEngineUpdate } from './images.mjs';
+import { appUpdateState, checkAppUpdate } from './app-update.mjs';
 
 let state = { checkedAt: 0, checking: false, engine: null, images: null, models: [], error: '' };
 let timer = null;
 
 export function updatesState() {
-  return state;
+  return { ...state, app: appUpdateState() };
 }
 
 export async function checkUpdates() {
-  if (state.checking) return state;
+  if (state.checking) return updatesState();
   state = { ...state, checking: true };
+  await checkAppUpdate(); // Hearth itself first: it is one quick question
   const next = { checkedAt: Date.now(), checking: false, engine: null, images: null, models: [], error: '' };
   try {
     const hw = await detectHardware();
@@ -54,7 +56,7 @@ export async function checkUpdates() {
     } catch {}
   }
   state = next;
-  return state;
+  return updatesState();
 }
 
 export function scheduleUpdateChecks() {

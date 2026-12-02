@@ -1,19 +1,22 @@
 // The chat: messages, streaming answers, images, videos and documents, tools, voice, assistants, editing and branches,
-// and the live preview pane.
+// the live preview pane and the "Chat details" panel.
 import { html, useState, useEffect, useRef, useMemo } from '../vendor/preact-htm.js';
 import { Icon } from './icons.js';
 import { t, tn } from './i18n.js';
 import { useStore, set, getState, api, toast, toastError, go, refreshChats, loadModel, makePrimary, pollEngine, copyText, modelLabel, fmtCtx, fmtBytes, fmtDec, saveFile, readPref, writePref } from './store.js';
 import { openModelSettings } from './model-settings.js';
-import { renderMarkdown, previewFrom, buildDoc } from './md.js';
+import { renderMarkdown, previewFrom, buildDoc, codeBlocks } from './md.js';
 import { Popover, confirmDialog, promptDialog, SidebarToggle, engineDot } from './ui.js';
 import { DOC_EXT, extractDocument, estimateTokens } from './docs.js';
 import { canRecord, startRecording, canSpeak, speak, stopSpeaking, speakingNow, resample, encodeWav } from './voice.js';
 import { splitSlash, expandCommand, matchSlash } from './commands.js';
 import { clock, videoType, isVideo, apiMessages } from './media.js';
-import { contextUse, planCompact, summaryParts, summarize } from './compact.js';
+import { contextUse, contextTokens, planCompact, summaryParts, summarize } from './compact.js';
+import { MAX_ANSWER_TOKENS, callArgs, safeArguments, skillToKeep } from './calls.js';
+import { sandboxDoc } from './sandbox.js';
 import { announce } from './notify.js';
 import { TalkPanel, canTalk } from './talk.js';
+import { ChatInfo } from './chat-info.js';
 
 // "Compute error" is how the engine says it ran out of memory in the middle of an answer.
 // A chat longer than the model can keep in mind: the engine refuses the request.
@@ -435,7 +438,7 @@ function PreviewPane({ pv, streaming, width, onWidth, onClose, onTab, artifact }
     if (!w) return;
     w.document.write('<!doctype html><meta charset="utf-8"><title>Hearth</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block}</style><iframe sandbox="allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock"></iframe>');
     w.document.close();
-    w.document.querySelector('iframe').srcdoc = pv.doc;
+    w.document.querySelector('iframe').srcdoc = sandboxDoc(pv.doc);
   };
   const download = () => saveFile(pv.name, pv.kind === 'svg' ? pv.code : pv.doc, pv.kind === 'svg' ? 'image/svg+xml' : 'text/html');
   return html`
@@ -458,7 +461,7 @@ function PreviewPane({ pv, streaming, width, onWidth, onClose, onTab, artifact }
       <div class="preview-body">
         ${!pv.closed && streaming && html`<span class="badge accent preview-badge"><${Icon} name="loader" cls="spin" size="sm" /> ${t('Writing…')}</span>`}
         ${pv.tab === 'preview'
-          ? html`<iframe key=${reloadKey} title=${t('Preview')} sandbox="allow-scripts allow-forms allow-modals allow-pointer-lock allow-popups" srcdoc=${shown}></iframe>`
+          ? html`<iframe key=${reloadKey} title=${t('Preview')} sandbox="allow-scripts allow-forms allow-modals allow-pointer-lock allow-popups" srcdoc=${sandboxDoc(shown)}></iframe>`
           : html`<pre>${pv.code}</pre>`}
       </div>
     </section>`;
@@ -884,6 +887,13 @@ export function ChatPage({ route }) {
   const compactCtrl = useRef(null);
   const [pick, setPick] = useState(null); // selected text in a message: where the "Quote" button goes
   const [talk, setTalk] = useState(false); // a conversation by voice is on
+  // The "Chat details" panel. On a wide window it stays the way it was left; on a phone it covers the chat, so it
+  // starts closed there.
+  const [info, setInfoState] = useState(() => window.innerWidth > 900 && readPref('hearth.chatInfo', false));
+  const setInfo = (v) => {
+    setInfoState(v);
+    if (window.innerWidth > 900) writePref('hearth.chatInfo', v);
+  };
   const scroller = useRef(null);
   const stick = useRef(true);
   const starterInput = useRef(null);
@@ -1024,6 +1034,7 @@ export function ChatPage({ route }) {
             model: 'local',
             stream: true,
             stream_options: { include_usage: true },
+            max_tokens: MAX_ANSWER_TOKENS,
             messages: convo,
             chat_template_kwargs: { enable_thinking: think && !voice },
             hearth: { assistantId: chatRef.current.assistantId || '', tools: useTools, skills: turnSkills, voice },
@@ -1056,14 +1067,15 @@ export function ChatPage({ route }) {
         if (r.stats) stats = r.stats;
         finish = r.finish || '';
         if (!r.calls.length || last) break;
+        // The length limit ran out in the middle of a tool call: the call is not whole, and the model would only
+        // write it again from the start. Stop here and say so.
+        if (finish === 'length') throw new Error(t('The model wrote a tool call so long that it hit the length limit, so it was stopped. Ask again, or ask for a smaller piece at a time.'));
         // The model asked for tools: run them, show each one, and give it the results.
         const ids = r.calls.map((cl, i) => cl.id || `call_${round}_${i}`);
-        convo.push({ role: 'assistant', content: roundText, tool_calls: r.calls.map((cl, i) => ({ id: ids[i], type: 'function', function: { name: cl.name, arguments: cl.arguments || '{}' } })) });
+        // A call that is not valid JSON goes back as "{}": the engine refuses a conversation with a broken call in it.
+        convo.push({ role: 'assistant', content: roundText, tool_calls: r.calls.map((cl, i) => ({ id: ids[i], type: 'function', function: { name: cl.name, arguments: safeArguments(cl.arguments) } })) });
         for (const [i, cl] of r.calls.entries()) {
-          let args = {};
-          try {
-            args = cl.arguments ? JSON.parse(cl.arguments) : {};
-          } catch {}
+          const { args } = callArgs(cl.arguments);
           // use_tool runs a connector tool the model looked up: show that tool, and ask about it.
           const wanted = String(args.name ?? '').trim(); // the server trims the name too
           const inner = cl.name === 'use_tool' ? toolList.find((x) => x.source === 'mcp' && (x.name === wanted || x.tool === wanted || `${x.server}:${x.tool}` === wanted)) : null;
@@ -1098,11 +1110,11 @@ export function ChatPage({ route }) {
               if (cl.name === 'remember') toast(t('Saved to memory'));
               if (cl.name === 'use_skill') {
                 // The skill stays on in this chat, so later answers keep its instructions.
-                const it = slash.find((i) => i.kind === 'skill' && [i.id, i.name, i.title, i.id.split(':').pop()].includes(args.name));
-                if (it)
+                const keep = skillToKeep(slash, args.name);
+                if (keep)
                   setChat((c) => {
-                    if ((c.skills || []).includes(it.id)) return c;
-                    const next = { ...c, skills: [...(c.skills || []), it.id] };
+                    if ((c.skills || []).includes(keep)) return c;
+                    const next = { ...c, skills: [...(c.skills || []), keep] };
                     chatRef.current = next;
                     return next;
                   });
@@ -1373,6 +1385,25 @@ export function ChatPage({ route }) {
     setPv({ msgId, tab, index: idx, ...buildDoc(blocks, idx) });
   };
 
+  // The panel and the preview share the right side: the preview comes first while it is open.
+  const toggleInfo = () => {
+    if (info && !pv) return setInfo(false);
+    if (pv) {
+      closedFor.current = pv.msgId;
+      setPv(null);
+    }
+    setInfo(true);
+  };
+  // On a phone the panel covers the chat: it steps aside when something in it is opened.
+  const fromInfo = (fn) => (...args) => {
+    if (window.innerWidth <= 900) setInfoState(false);
+    fn(...args);
+  };
+  const openMade = (o) => {
+    const m = chatRef.current.messages.find((x) => x.id === o.msgId);
+    if (m) openPreview(o.msgId, codeBlocks(m.content), o.index, 'preview');
+  };
+
   const rename = async () => {
     const tt = await promptDialog({ title: t('Rename chat'), value: chat.title, ok: t('Rename') });
     if (!tt?.trim() || !chat.id) return;
@@ -1412,7 +1443,7 @@ export function ChatPage({ route }) {
     const im = e.target.closest?.('img[data-zoom]');
     if (im) setLightbox(im.currentSrc || im.src);
   };
-  return html`<div class="chat-wrap" onClick=${zoom}>
+  return html`<div class=${`chat-wrap ${info || pv ? 'with-side' : ''}`} onClick=${zoom}>
     <div class="chat-col">
       <header class="chat-head">
         <${SidebarToggle} />
@@ -1420,6 +1451,8 @@ export function ChatPage({ route }) {
         <${ModelPicker} />
         <span class="grow"></span>
         ${chat.branchOf && html`<a class="btn sm ghost hide-narrow" href=${`#/chat/${chat.branchOf.id}`} title=${chat.branchOf.title}><${Icon} name="git-branch" size="sm" /> ${t('Original chat')}</a>`}
+        ${chat.id && html`<button class="icon-btn hide-narrow" title=${t('Save as Markdown')} onClick=${exportMd}><${Icon} name="download" /></button>`}
+        <button class=${`icon-btn ${info && !pv ? 'on' : ''}`} title=${t('Chat details')} aria-pressed=${Boolean(info && !pv)} onClick=${toggleInfo}><${Icon} name="list" /></button>
         ${chat.id && html`<${Popover} align="right" button=${({ toggle }) => html`<button class="icon-btn" title=${t('More')} onClick=${toggle}><${Icon} name="more" /></button>`}>
           <button class="pop-item" data-close onClick=${rename}><${Icon} name="pencil" size="sm" /> ${t('Rename')}</button>
           <button class="pop-item" data-close onClick=${exportMd}><${Icon} name="download" size="sm" /> ${t('Save as Markdown')}</button>
@@ -1509,6 +1542,18 @@ export function ChatPage({ route }) {
         onTalk=${() => setTalk(!talk)}
       />
     </div>
+    ${info && !pv && html`<${ChatInfo}
+      messages=${msgs}
+      use=${use}
+      tokens=${contextTokens(msgs, chat.summary)}
+      ctx=${eng?.ctx || 0}
+      canCompact=${Boolean(chat.id) && !streaming && !compacting}
+      onCompact=${() => compact()}
+      onOpen=${fromInfo(openMade)}
+      onImage=${fromInfo(setLightbox)}
+      onJump=${fromInfo(jumpTo)}
+      onClose=${() => setInfo(false)}
+    />`}
     ${pv && html`<${PreviewPane}
       pv=${pv}
       streaming=${streaming && pv.msgId === msgs[msgs.length - 1]?.id}

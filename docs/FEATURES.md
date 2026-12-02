@@ -9,6 +9,9 @@ The long version. For a quick look, see the [README](../README.md).
   Add **images**, **documents** (PDF, Word, Excel, PowerPoint, OpenDocument; scanned PDFs are read as pictures by models
   that see) and **text files**. Long documents are cut to what the model can keep in mind, with a note.
   The **Think** switch lets the model reason step by step before it answers.
+  **Chat details**: a panel at the side of the chat (the list button at the top) with the model and its settings, the
+  folders the model may read, phone access, how full the model's memory is, how the connectors are doing, and everything
+  made in the chat (pages, drawings, pictures) and added to it, one click away.
 - **Assistants**: ready-made roles (customer replies, product descriptions, translator, social media posts, explain
   simply) and your own, each with its own instructions. **Memory**: facts every chat keeps in mind; with tools on, “remember
   that…” in a chat adds one.
@@ -126,6 +129,13 @@ Nothing big is stored next to the app, so the app folder can live on an iCloud o
 
 ## Privacy and safety
 
+- **Updates.** When a newer Hearth is out, a card in the sidebar offers it; nothing installs by itself. The update is
+  one file from the GitHub release, signed with the release key. Hearth checks the signature and every file before
+  installing, and again on every start, and takes nothing that fails the check. The update is put beside your data,
+  never over the installed program, so if a new version does not start, Hearth goes back to the one before. The daily
+  look can be switched off in **Settings → Running models → Check for updates**. A Hearth started from its source code
+  is updated the way it was got. Some releases (a newer Node.js inside, a changed launcher) still need the setup
+  program once; Hearth says so.
 - Hearth listens on `127.0.0.1` only, so other computers can't reach it. **Connect apps → My network too** opens the API
   (not the app) to your Wi-Fi, and then every request needs the API key.
 - **Phones** reach the app only after scanning the QR code shown on the computer. The code works once: after a phone
@@ -207,7 +217,10 @@ around the engine (app, model manager, monitor, local APIs, app connections) is 
 
 ```
 server/            Node server, no dependencies
-  index.mjs          web server, app routes (/api), launcher window
+  index.mjs          the starter: picks the copy of Hearth to run (the installed one or a signed update) and runs it
+  boot.mjs           which copy runs, and the check of an update's signature and files (uses Node.js only)
+  main.mjs           web server, app routes (/api), launcher window
+  app-update.mjs     Hearth's own updates: looks at the GitHub release, downloads, checks, installs
   api.mjs            /v1 OpenAI + Anthropic API: forwards to the engine, adds date, assistant and memory to chats
   engine.mjs         starts/stops llama-server with the chosen model
   speed.mjs          guess-and-check decoding: MTP drafts and guesses from the text

@@ -64,6 +64,10 @@ Get the newest files from the [Releases page](https://github.com/Viking818/heart
 
 Node.js comes inside the Windows and Mac packages, so there is nothing else to install.
 
+**Updating.** From 0.2.37 an installed Hearth updates itself: when a newer version is out, a card appears in the
+sidebar, and one press installs it. Nothing installs by itself, and every update is signed and checked first. Coming
+from 0.2.34 or older, run the new setup once (chats, models and settings stay).
+
 **The first start shows a warning, because the packages are not signed yet:**
 
 - **Windows:** SmartScreen says "Windows protected your PC". Click **More info**, then **Run anyway**.
@@ -95,6 +99,8 @@ Node.js comes inside the Windows and Mac packages, so there is nothing else to i
   folder.
 - Everything downloaded to run (engines, voices) comes from its maker's official releases and is checked against a
   checksum first.
+- Once a day Hearth asks GitHub and Hugging Face whether something newer is out (Hearth itself, the engine, model
+  files). Nothing about you or your chats is sent, and the switch is in **Settings → Running models**.
 
 More in [docs/FEATURES.md](docs/FEATURES.md#privacy-and-safety).
 

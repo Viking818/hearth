@@ -56,7 +56,9 @@ test('a taken port: Hearth moves to the next one, writes run.json, and a second 
       }
     });
     assert.ok(run, `run.json written\n${first.out}`);
-    assert.equal(run.pid, first.pid);
+    // run.json names the program itself; what was started is its starter (server/index.mjs), one process above it.
+    assert.notEqual(run.pid, first.pid);
+    assert.doesNotThrow(() => process.kill(run.pid, 0), 'the process in run.json is alive');
     assert.equal(run.port, PORT + 1);
     const ping = await (await fetch(`http://127.0.0.1:${run.port}/api/ping`)).json();
     assert.equal(ping.app, 'hearth');

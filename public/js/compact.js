@@ -18,17 +18,21 @@ export function plainMessage(m) {
 
 const tokensOf = (list) => list.reduce((n, m) => n + estimateTokens(plainMessage(m)) + (m.images?.length || 0) * 600 + (m.videos || []).reduce((k, v) => k + (v.frames?.length || 0) * 600, 0), 0);
 
-// How full the model's memory is, 0..1, by the numbers the engine gave with the newest answer. 0 when it is not
-// known: no answer yet, or the chat was summed up after that answer.
-export function contextUse(messages, ctx, summary) {
-  if (!ctx) return 0;
+// How many tokens of the model's memory the chat takes, by the numbers the engine gave with the newest answer.
+// 0 when it is not known: no answer yet, or the chat was summed up after that answer.
+export function contextTokens(messages, summary) {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
     if (m.role !== 'assistant' || !m.stats?.promptTokens) continue;
     if (summary?.at && summary.at > (m.at || 0)) return 0;
-    return Math.min(1, (m.stats.promptTokens + (m.stats.outputTokens || 0)) / ctx);
+    return m.stats.promptTokens + (m.stats.outputTokens || 0);
   }
   return 0;
+}
+
+// The same as a share of what the model can keep in mind, 0..1.
+export function contextUse(messages, ctx, summary) {
+  return ctx ? Math.min(1, contextTokens(messages, summary) / ctx) : 0;
 }
 
 // Which messages to sum up: everything after the last summary except the newest two questions with their answers

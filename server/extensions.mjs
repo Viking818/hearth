@@ -274,9 +274,24 @@ export function deleteSkill(id) {
   writeState(st);
 }
 
+// The skill the model named, for use_skill and read_skill_file. Its full name ("plugin:skill") always works. A short
+// name works while only one skill has it: several plugins bring a skill called "start" or "setup", and picking one
+// of them for the model put a bio-research guide into a chat about a game (November 2026).
+function skillForModel(name) {
+  const q = String(name || '').trim().replace(/^\//, '');
+  if (!q) return null;
+  const all = listSkills().filter((s) => s.enabled);
+  const exact = all.find((s) => s.id === q);
+  if (exact) return exact;
+  const low = q.toLowerCase();
+  const same = all.filter((s) => s.id.toLowerCase() === low || s.name.toLowerCase() === low || s.id.split(':').pop() === slug(q));
+  if (same.length > 1) throw new Error(t('Several skills are named “{name}”: {list}. Call it again with the full name of the one that fits the task, or go on without a skill.', { name: q, list: same.map((s) => s.id).join(', ') }));
+  return same[0] || null;
+}
+
 // For the use_skill tool: the instructions, and the other files the model may read.
 export function useSkill(name) {
-  const s = findSkill(name);
+  const s = skillForModel(name);
   if (!s) {
     const have = listSkills().filter((x) => x.enabled).map((x) => x.id);
     throw new Error(have.length ? t('No skill named “{name}”. The skills here: {list}.', { name, list: have.join(', ') }) : t('No skills are switched on.'));
@@ -288,7 +303,7 @@ export function useSkill(name) {
 }
 
 export function readSkillFile(name, rel, offset = 0) {
-  const s = findSkill(name);
+  const s = skillForModel(name);
   if (!s) throw new Error(t('No skill named “{name}”.', { name }));
   const file = inside(s.dir, rel);
   if (!file || !fs.statSync(file).isFile()) throw new Error(t('No file “{path}” in this skill.', { path: rel }));
