@@ -13,7 +13,7 @@ process.env.HEARTH_ENGINE_PORT = '17800'; // its own ports, apart from the other
 const { updateSettings, modelsDir, DIRS } = await import('../server/settings.mjs');
 const { readGgufMeta } = await import('../server/gguf.mjs');
 const { draftTypeOf, draftSuits, drafterFor, drafterJob, DRAFTERS } = await import('../server/drafters.mjs');
-const { draftingChoice, speculativeArgs, OWN_DRAFT_BYTES } = await import('../server/speed.mjs');
+const { draftingChoice, speculativeArgs, OWN_DRAFT_BYTES, draftingFor, draftingOn, modeFor } = await import('../server/speed.mjs');
 const { listLocalModels } = await import('../server/models.mjs');
 const { cleanModelSettings, setModelSettings, getModelSettings, effectiveOptions } = await import('../server/model-settings.mjs');
 const engine = await import('../server/engine.mjs');
@@ -315,4 +315,75 @@ test('a model that carries its own draft layer is started with it', { skip }, as
   for (let i = 0; i < 3 && st.status !== 'ready'; i++) st = await engine.startEngine(plain);
   assert.equal(st.status, 'ready', st.error);
   assert.equal(st.speculative, 'ngram');
+});
+
+// ---- A helper must never overfill the graphics card, and is not switched on by itself where reading suffers ----
+// On a PC (Radeon RX 7900 XTX, AMD's ROCm engine, 96K context) the own layer wrote 1.6 times faster and read the
+// prompt 3 times slower; and a draft model chosen by name, counted as fitting in 24 GB, did not fit next to the
+// 2.5 GB other programs held on that card: an agent's answer came at 5 tokens a second.
+
+const GiB = 1024 ** 3;
+const DRAFT = { type: 'dflash2', path: '/x/d.gguf', size: 1143006816 };
+const fitsAll = () => true;
+const fitsNone = () => false;
+
+test('"automatic" switches a helper on by itself only where that was measured to help', () => {
+  const o = { drafting: 'auto', draft: DRAFT, ownDraft: true };
+  assert.equal(draftingFor(o, fitsAll).choice, 'dflash2', 'an Apple computer, as before');
+  const pc = draftingFor(o, fitsAll, { helpersInAuto: false });
+  assert.deepEqual([pc.choice, pc.skipped, pc.bytes], ['ngram', 'reading', 0]);
+  assert.equal(draftingFor({ ...o, draft: null }, fitsAll, { helpersInAuto: false }).skipped, 'reading', 'the own layer alone too');
+  assert.equal(draftingFor({ drafting: 'auto', draft: null, ownDraft: false }, fitsAll, { helpersInAuto: false }).skipped, '', 'nothing to skip');
+  // Chosen by name it is still used there: good for chatting.
+  assert.equal(draftingFor({ ...o, drafting: 'own' }, fitsAll, { helpersInAuto: false }).choice, 'own');
+  assert.equal(draftingFor({ ...o, drafting: 'draft' }, fitsAll, { helpersInAuto: false }).choice, 'dflash2');
+  // No room on a Mac: skipped for lack of room, as before.
+  const tight = draftingFor(o, fitsNone);
+  assert.deepEqual([tight.choice, tight.skipped], ['ngram', 'room']);
+});
+
+test('a helper chosen by name is not used when other programs hold the card and it no longer fits', () => {
+  for (const drafting of ['draft', 'own']) {
+    const o = { drafting, draft: DRAFT, ownDraft: true };
+    const full = draftingFor(o, fitsNone, { helpersInAuto: false, othersHold: 2.5 * GiB });
+    assert.deepEqual([full.choice, full.skipped, full.bytes], ['ngram', 'others', 0], drafting);
+    assert.notEqual(draftingFor(o, fitsAll, { helpersInAuto: false, othersHold: 2.5 * GiB }).choice, 'ngram', 'it fits beside them: used');
+    assert.notEqual(draftingFor(o, fitsNone, { helpersInAuto: false }).choice, 'ngram', 'nothing measured on the card: the user’s choice stands, as before');
+  }
+  assert.equal(draftingFor({ drafting: 'off', draft: DRAFT, ownDraft: true }, fitsNone, { othersHold: GiB }).skipped, '');
+});
+
+test('the engine is started with what was decided', () => {
+  assert.deepEqual(['off', 'ngram', 'own', 'dflash2', 'dflash', 'mtp'].map(modeFor), ['off', 'ngram', 'own', 'draft', 'draft', 'draft']);
+});
+
+// Qwen3.8-27B at Q4, as the memory plan sees it.
+const BIG = { size: 16.45 * GiB, layers: 65, moe: false, mmprojSize: 0.86 * GiB, meta: { layers: 65, headKv: 4, heads: 24, keyLength: 256, valueLength: 256, fullAttentionInterval: 4, embedding: 5120 } };
+
+test('with the real memory plan: a 24 GB card with 2.5 GB held by other programs has no room for a helper at 96K', () => {
+  const pc = { unified: false, gpuBudget: 24 * GiB, ram: 64 * GiB, gpus: [{ name: 'AMD Radeon RX 7900 XTX', vram: 24 * GiB }] };
+  const base = { ctx: 98304, vision: true, kv: 'q8_0', visionCpu: true };
+  const byName = { drafting: 'draft', draft: DRAFT, ownDraft: true };
+  assert.equal(draftingOn(pc, BIG, base, byName, 0).choice, 'dflash2', 'an empty card: it fits');
+  const held = draftingOn(pc, BIG, base, byName, 2.5 * GiB);
+  assert.deepEqual([held.choice, held.skipped], ['ngram', 'others']);
+  assert.deepEqual([draftingOn(pc, BIG, base, { ...byName, drafting: 'own' }, 2.5 * GiB).choice], ['ngram']);
+  const auto = draftingOn(pc, BIG, base, { ...byName, drafting: 'auto' }, 0);
+  assert.deepEqual([auto.choice, auto.skipped], ['ngram', 'reading']);
+  // A small context leaves room even with the other programs.
+  assert.equal(draftingOn(pc, BIG, { ...base, ctx: 16384, kv: 'f16' }, { ...byName, drafting: 'own' }, 2.5 * GiB).choice, 'own');
+  // An Apple computer: automatic uses the helper, as before.
+  const mac = { unified: true, gpuBudget: 40 * GiB, ram: 48 * GiB };
+  assert.equal(draftingOn(mac, BIG, { ...base, ctx: 16384, kv: 'f16' }, { drafting: 'auto', draft: null, ownDraft: true }, 0).choice, 'own');
+});
+
+test('what other programs hold on the card is measured even when it is little', async () => {
+  await engine.stopEngine(); // a model of Hearth's own on the card would make the reading meaningless (it then says nothing)
+  const pc = { unified: false, gpus: [{ name: 'AMD Radeon RX 7900 XTX', vram: 24 * GiB }] };
+  const list = (free) => async () => ({ devices: [{ id: 'ROCm0', name: 'AMD Radeon RX 7900 XTX', total: 24 * GiB, free: free * GiB }] });
+  const use = await engine.cardUse('llama-server', pc, {}, list(21.5));
+  assert.equal(use.used, 2.5 * GiB);
+  assert.equal(await engine.gpuTakenByOthers('llama-server', pc, {}, list(21.5)), null, 'too little for a warning, as before');
+  assert.equal(await engine.cardUse('llama-server', { unified: true, gpus: [{ vram: 48 * GiB }] }, {}, list(1)), null, 'not on a Mac');
+  assert.equal(await engine.cardUse('llama-server', pc, {}, async () => null), null, 'no answer: nothing known');
 });

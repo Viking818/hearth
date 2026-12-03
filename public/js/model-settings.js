@@ -17,6 +17,11 @@ export function ModelSettingsDialog({ model, onClose }) {
   const [v, setV] = useState(null);
   const [plan, setPlan] = useState(null);
   const [uses, setUses] = useState('');
+  const [why, setWhy] = useState({ skipped: '', held: 0 }); // why a draft helper is not used, when it is not
+  const drafting = (o) => {
+    setUses(o?.draftingUses || '');
+    setWhy({ skipped: o?.draftingSkipped || '', held: o?.othersHold || 0 });
+  };
   const [presets, setPresets] = useState([]);
   const [busy, setBusy] = useState('');
   const [test, setTest] = useState(null);
@@ -36,7 +41,7 @@ export function ModelSettingsDialog({ model, onClose }) {
         setTests(byEngine || {});
         setColibri(d.colibri || null);
         setPlan(d.plan);
-        setUses(d.options?.draftingUses || '');
+        drafting(d.options);
         setPresets(d.presets);
         setTest(lastTest);
       })
@@ -55,7 +60,7 @@ export function ModelSettingsDialog({ model, onClose }) {
     setV(next);
     setDirty(true);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => api(`/api/models/${model.id}/plan`, { method: 'POST', body: next }).then((r) => { setPlan(r.plan); setUses(r.options?.draftingUses || ''); }).catch(() => {}), 200);
+    timer.current = setTimeout(() => api(`/api/models/${model.id}/plan`, { method: 'POST', body: next }).then((r) => { setPlan(r.plan); drafting(r.options); }).catch(() => {}), 200);
   };
 
   const save = async () => {
@@ -111,7 +116,7 @@ export function ModelSettingsDialog({ model, onClose }) {
       const d = await api(`/api/models/${model.id}/settings`);
       setData((x) => ({ ...x, draft: d.draft }));
       setPlan(d.plan);
-      setUses(d.options?.draftingUses || '');
+      drafting(d.options);
       toast(t('The draft model is here. Load the model again to use it.'));
     } catch (err) {
       setDraftJob(null);
@@ -206,7 +211,7 @@ export function ModelSettingsDialog({ model, onClose }) {
             ${ctxChoices(v.ctx, maxCtx).map((c) => html`<option value=${c}>${t('{n}K tokens', { n: Math.round(c / 1024) })}</option>`)}
           </select>
         <//>
-        ${!useColibri && html`<${Field} label=${t('Drafting')} hint=${g.speculative === 'off' ? t('Turned off for all models in Settings.') : `${drafted ? t('Uses the draft model {name} ({size}): it guesses the next words, the model checks them. Same answers, faster.', { name: draft?.name || '', size: fmtBytes(draft?.size || 0) }) : uses === 'own' ? t('Uses the model’s own draft layer: it guesses the next few words, the model checks them. Same answers, faster, and nothing to download.') : uses === 'ngram' ? t('Uses guesses from the text itself: much faster for code and edits, the same for new text.') : t('No guessing: every word is worked out one by one.')}${v.drafting === 'auto' && draft && !drafted && uses !== 'off' ? ` ${t('The draft model is skipped: it would push the model out of graphics memory and slow it down.')}` : ''}${v.drafting === 'auto' && own && uses === 'ngram' ? ` ${t('The model’s own draft layer is skipped: there is no room for it in graphics memory.')}` : ''}`}>
+        ${!useColibri && html`<${Field} label=${t('Drafting')} hint=${g.speculative === 'off' ? t('Turned off for all models in Settings.') : `${drafted ? t('Uses the draft model {name} ({size}): it guesses the next words, the model checks them. Same answers, faster.', { name: draft?.name || '', size: fmtBytes(draft?.size || 0) }) : uses === 'own' ? t('Uses the model’s own draft layer: it guesses the next few words, the model checks them. Same answers, faster, and nothing to download.') : uses === 'ngram' ? t('Uses guesses from the text itself: much faster for code and edits, the same for new text.') : t('No guessing: every word is worked out one by one.')}${why.skipped === 'reading' ? ` ${t('The draft model and the model’s own draft layer are not switched on by themselves on this computer: outside Apple computers they can make writing faster but reading a long request much slower. For plain chatting, choose one here yourself and compare with the speed test.')}` : why.skipped === 'others' ? ` ${t('Other programs held {size} of the graphics card when the model was last loaded, so what you chose here does not fit beside the model and guesses from the text are used instead. Close those programs or lower the context, then load the model again.', { size: fmtBytes(why.held) })}` : `${v.drafting === 'auto' && draft && !drafted && uses !== 'off' ? ` ${t('The draft model is skipped: it would push the model out of graphics memory and slow it down.')}` : ''}${v.drafting === 'auto' && own && uses === 'ngram' ? ` ${t('The model’s own draft layer is skipped: there is no room for it in graphics memory.')}` : ''}`}`}>
           <select class="select" value=${v.drafting} onChange=${(e) => change({ drafting: e.target.value })}>
             <option value="auto">${t('Automatic (recommended)')}</option>
             <option value="draft" disabled=${!draft}>${t('Draft model')}</option>

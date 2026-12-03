@@ -25,7 +25,16 @@
 // So the own layer helps every kind of text, new Russian text included, and "automatic" uses it (4 ahead) when it
 // fits; a downloaded drafter, which is faster on predictable text only, goes first because it was fetched on purpose.
 // The engine does not load the own layer and a block drafter together.
+//
+// On a PC it went otherwise (Radeon RX 7900 XTX 24 GB, AMD's ROCm engine b12939, Qwen3.8-27B Q4 at 96K context,
+// Hearth's speed test, reading / writing tok/s): guesses from the text 810 / 37.7 · own layer 210-240 / 58-64 ·
+// DFlash 2 drafter 307 / 39.4. The own layer pays there only when the answer is longer than about a third of the new
+// text to read (chat yes, an agent reading tool results no). So "automatic" switches a helper on by itself only on
+// Apple computers, where reading did not slow down; elsewhere it is the user's choice.
+// And a helper must fit in what other programs leave free on the card: the drafter above, counted as fitting in
+// 24 GB, sat beside 2.5 GB of other programs, and at a 73K-token conversation the model wrote 5 tok/s.
 import { run } from './util.mjs';
+import { planModel } from './plan.mjs';
 
 const helpCache = new Map();
 export async function engineHelp(bin) {
@@ -60,16 +69,41 @@ export function draftingChoice(mode, draft, draftFits, own = null) {
 /** The GPU memory the chosen drafting needs beside the model. */
 export const draftingBytes = (choice, draft) => (choice === 'own' ? OWN_DRAFT_BYTES : DRAFT_KINDS[choice] && draft ? draft.size : 0);
 
+const isHelper = (choice) => choice === 'own' || Boolean(DRAFT_KINDS[choice]);
+
 /**
  * The choice for one model with its options (model-settings.mjs: effectiveOptions). `fits(bytes)` says whether the
- * model still runs wholly on the GPU with that much more beside it.
+ * model still runs wholly on the GPU with that much more beside it, other programs' share of the card counted.
+ *   helpersInAuto  "automatic" may switch a helper (a draft file, the own layer) on by itself (Apple computers)
+ *   othersHold     graphics memory other programs hold on the card, as measured when a model was last loaded
+ * Returns { choice, bytes, skipped }: skipped says why a helper that is there is not used:
+ *   'reading'  automatic leaves it off on this kind of computer (writing gets faster, reading slower)
+ *   'room'     automatic found no room for it beside the model
+ *   'others'   chosen by name, but with what other programs hold on the card the model would no longer fit
  */
-export function draftingFor(o, fits) {
+export function draftingFor(o, fits, { helpersInAuto = true, othersHold = 0 } = {}) {
+  const byName = o.drafting === 'draft' || o.drafting === 'mtp' || o.drafting === 'own';
+  const auto = !byName && o.drafting !== 'ngram' && o.drafting !== 'off';
+  const hasHelper = Boolean(o.draft || o.ownDraft);
+  const out = (choice, skipped = '') => ({ choice, bytes: draftingBytes(choice, o.draft), skipped });
+  if (auto && !helpersInAuto) return out('ngram', hasHelper ? 'reading' : '');
   const draftFits = Boolean(o.draft) && fits(o.draft.size);
   const own = o.ownDraft ? { fits: fits(OWN_DRAFT_BYTES) } : null;
   const choice = draftingChoice(o.drafting, o.draft, draftFits, own);
-  return { choice, draftFits, own, bytes: draftingBytes(choice, o.draft) };
+  if (auto) return out(choice, choice === 'ngram' && hasHelper ? 'room' : '');
+  // Chosen by name: used even where Hearth's own estimate is tight, but never on top of what other programs hold.
+  if (isHelper(choice) && othersHold > 0 && !fits(draftingBytes(choice, o.draft))) return out('ngram', 'others');
+  return out(choice);
 }
+
+/** The same with the real memory plan. base: what planModel takes (ctx, vision, kv, visionCpu, margin, lowRam, othersNeed). */
+export function draftingOn(hw, model, base, o, othersHold = 0) {
+  const fits = (bytes) => planModel(hw, model, { ...base, othersNeed: (base.othersNeed || 0) + othersHold, draftBytes: bytes }).mode === 'gpu';
+  return draftingFor(o, fits, { helpersInAuto: Boolean(hw.unified), othersHold });
+}
+
+/** The drafting setting that starts the engine with exactly that choice (speculativeArgs). */
+export const modeFor = (choice) => (choice === 'off' || choice === 'ngram' || choice === 'own' ? choice : 'draft');
 
 // mode: auto | draft | own | ngram | off. Returns { args, mode, draftBytes } (draftBytes: GPU memory the draft needs).
 export async function speculativeArgs(model, engine, mode = 'auto', draft = null, draftFits = false, own = null) {

@@ -14,10 +14,10 @@ import { startDownload, listDownloads, cancelDownload } from './downloads.mjs';
 import { drafterFor, drafterJob } from './drafters.mjs';
 import { listEngines, latestEngine, installEngine, brokenEngines } from './engine-install.mjs';
 import { planModel } from './plan.mjs';
-import { startEngine, stopEngine, engineState, engineLogs, cleanupOrphan, killEngineSync, modelAlias, setPrimary } from './engine.mjs';
+import { startEngine, stopEngine, engineState, engineLogs, cleanupOrphan, killEngineSync, modelAlias, setPrimary, othersOnCard } from './engine.mjs';
 import { getModelSettings, setModelSettings, effectiveOptions, listPresets, savePreset, deletePreset, MODEL_DEFAULTS } from './model-settings.mjs';
 import { speedTest } from './speedtest.mjs';
-import { draftingFor, OWN_DRAFT_BYTES } from './speed.mjs';
+import { draftingOn, OWN_DRAFT_BYTES } from './speed.mjs';
 import { monitorSnapshot, busyRequests } from './monitor.mjs';
 import { handleApi } from './api.mjs';
 import { listChats, searchChats, getChat, saveChat, deleteChat, flagChat } from './chats.mjs';
@@ -213,8 +213,9 @@ async function enginesInfo(asked) {
 function planFor(hw, model, settings) {
   const o = effectiveOptions(model, hw, settings || getModelSettings(model.id));
   const base = { ctx: o.ctx, vision: o.vision, kv: o.kv, visionCpu: o.visionCpu, margin: o.margin, lowRam: o.lowRam };
-  const d = draftingFor(o, (bytes) => planModel(hw, model, { ...base, draftBytes: bytes }).mode === 'gpu');
-  return { plan: planModel(hw, model, { ...base, draftBytes: d.bytes }), options: { ...o, draftingUses: d.choice } };
+  const held = othersOnCard();
+  const d = draftingOn(hw, model, base, o, held);
+  return { plan: planModel(hw, model, { ...base, draftBytes: d.bytes }), options: { ...o, draftingUses: d.choice, draftingSkipped: d.skipped, othersHold: held } };
 }
 
 async function localModelsWithFit() {

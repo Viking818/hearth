@@ -110,9 +110,14 @@ The long version. For a quick look, see the [README](../README.md).
   options. The memory estimate follows every change; settings can be saved under a name and applied to other models;
   **Speed test** loads the model with these settings and measures how fast it reads and writes.
 - **Draft models**: a small helper that guesses several next words at once, which the model then checks in one
-  pass; the answers stay the model's own. Some models carry such a helper inside their own file (Qwen3.8-27B): with
-  "automatic" drafting Hearth uses that layer when it fits on the graphics card beside the model (about 0.5 GB),
-  with nothing to download. For Qwen3.8-27B (and its fine-tunes) the model's settings also offer to download the
+  pass; the answers stay the model's own. Some models carry such a helper inside their own file (Qwen3.8-27B): on an
+  Apple computer "automatic" drafting uses that layer when it fits in memory beside the model (about 0.5 GB), with
+  nothing to download. On a separate graphics card "automatic" keeps to guesses from the text and a helper is a choice
+  you make by name: measured on a Radeon RX 7900 XTX (AMD ROCm engine), the own layer made writing 1.6 times faster and
+  reading a long request 3 to 4 times slower, so it pays for chatting and loses for agents that read much and write
+  little. At every load Hearth also measures what other programs hold on the card, and a helper chosen by name that
+  no longer fits beside the model is left out (guesses from the text instead), with the reason shown in the model's
+  settings: an over-full card slows the whole model many times over. For Qwen3.8-27B (and its fine-tunes) the model's settings also offer to download the
   makers' DFlash 2 drafter (1.1 GB, checked against its published checksum): faster still for code, tables and
   step-by-step explanations, slower for plain text in Russian. A downloaded drafter is used first, from the next load
   on, when it fits; an engine too old for it (before build 12399) falls back to the own layer or to guesses from the

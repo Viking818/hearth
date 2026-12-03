@@ -15,7 +15,7 @@ import { detectHardware, readEngineDevices, listEngineDevices, queryEngineDevice
 import { findDevice, sameCard, backendForCard } from './cards.mjs';
 import { findFreePort, sleep, run as runCmd, uid, IS_WIN, GB } from './util.mjs';
 import { t } from './i18n.mjs';
-import { speculativeArgs, engineHelp, draftingFor } from './speed.mjs';
+import { speculativeArgs, engineHelp, draftingOn, modeFor } from './speed.mjs';
 import { getModelSettings, effectiveOptions } from './model-settings.mjs';
 import { importModel, serveCommand, adaptBody } from './colibri.mjs';
 import { createGate, tokensNeeded } from './pool.mjs';
@@ -302,6 +302,16 @@ export async function startEngine(model) {
 const gbText = (n) => `${(n / 1024 ** 3).toFixed(1)} GB`;
 // card: the card the model is started on, when the user chose one (what is on the other cards does not matter then).
 export async function gpuTakenByOthers(bin, hw, r, devicesNow = queryEngineDevices, card = '') {
+  return heavyUse(await cardUse(bin, hw, r, devicesNow, card));
+}
+// Worth a warning: a desktop's own few gigabytes are normal.
+const heavyUse = (use) => (use && use.used > Math.max(4 * 1024 ** 3, use.total * 0.2) ? use : null);
+
+/**
+ * What is held on the graphics card(s) the model will use, before it is loaded: { used, free, total }, or null where
+ * that cannot be told (a Mac, no real card, Hearth's own other models on it, an engine that does not answer).
+ */
+export async function cardUse(bin, hw, r, devicesNow = queryEngineDevices, card = '') {
   if (hw.unified || !(hw.gpus || []).some((g) => g.vram >= 2 * 1024 ** 3)) return null;
   if ([...alive].some((x) => x !== r && !x.cancelled)) return null; // Hearth's own other models use it
   const all = realCards((await devicesNow(bin, 20000))?.devices || []);
@@ -310,9 +320,12 @@ export async function gpuTakenByOthers(bin, hw, r, devicesNow = queryEngineDevic
   if (!cards.length) return null;
   const total = cards.reduce((s, d) => s + d.total, 0);
   const free = cards.reduce((s, d) => s + d.free, 0);
-  const used = total - free;
-  return used > Math.max(4 * 1024 ** 3, total * 0.2) ? { used, free, total } : null;
+  return { used: total - free, free, total };
 }
+
+// What other programs held on the card when a model was last loaded: the model's settings count it too.
+let othersHold = 0;
+export const othersOnCard = () => othersHold;
 
 async function launch(r) {
   if (r.cancelled) return; // replaced before it began
@@ -344,7 +357,9 @@ async function launch(r) {
   const port = await findFreePort(ENGINE_PORT + Math.floor(Math.random() * 20));
   if (r.cancelled) return;
   const hw = await detectHardware();
-  r.state.gpuBusy = await gpuTakenByOthers(engine.path, hw, r, queryEngineDevices, device ? device.name : '');
+  const use = await cardUse(engine.path, hw, r, queryEngineDevices, device ? device.name : '');
+  if (use || hw.unified) othersHold = use ? Math.max(0, use.used) : 0;
+  r.state.gpuBusy = heavyUse(use);
   if (r.state.gpuBusy) log(`Only ${gbText(r.state.gpuBusy.free)} of the graphics card's ${gbText(r.state.gpuBusy.total)} is free: another program uses ${gbText(r.state.gpuBusy.used)} (Strata, a game, or a second Hearth). This model gets less of the card and runs slower; close that program and load the model again.`, 'hearth', r);
   if (r.cancelled) return;
   const o = effectiveOptions(model, hw, getModelSettings(model.id));
@@ -352,8 +367,9 @@ async function launch(r) {
   // Guess-and-check decoding (see speed.mjs); the user's own engine options win.
   const extra = [...splitArgs(s.engineArgs), ...splitArgs(o.args)];
   const base = { ctx: o.ctx, vision: Boolean(o.vision && model.mmproj && fs.existsSync(model.mmproj)), kv: o.kv, visionCpu: o.visionCpu, margin: o.margin, lowRam: o.lowRam, othersNeed: othersNeed(model.id) };
-  const d = draftingFor(o, (bytes) => planModel(hw, model, { ...base, draftBytes: bytes }).mode === 'gpu');
-  const spec = extra.includes('--spec-type') ? { args: [], mode: '', draftBytes: 0 } : await speculativeArgs(model, engine, o.drafting, o.draft, d.draftFits, d.own);
+  const d = draftingOn(hw, model, base, o, use ? use.used : 0);
+  if (d.skipped === 'others') log(`The draft helper chosen for this model is not used: other programs hold ${gbText(use.used)} of the graphics card, and with the helper the model would no longer fit there. Close them or choose a smaller context, then load the model again.`, 'hearth', r);
+  const spec = extra.includes('--spec-type') ? { args: [], mode: '', draftBytes: 0 } : await speculativeArgs(model, engine, modeFor(d.choice), o.draft, true, o.ownDraft ? { fits: true } : null);
   const opts = { ...base, draftBytes: spec.draftBytes };
   const plan = planModel(hw, model, opts);
   r.planInput = { hw, model, opts };

@@ -1,4 +1,16 @@
 {
+  "0.2.41": {
+    "en": [
+      "On a computer with a separate graphics card, automatic drafting now keeps to guesses from the text; a draft model or a model's own draft layer is used there only when you choose it by name in the model's settings. Measured on a Radeon RX 7900 XTX with the AMD ROCm engine, the own layer made writing 1.6 times faster and reading a long request 3 to 4 times slower: good for chatting, a loss for agents that read much and write little. Apple computers work as before.",
+      "At every model load Hearth measures what other programs hold on the graphics card. A draft helper chosen by name that no longer fits beside the model is left out (guesses from the text instead), because an over-full card slows the whole model many times over.",
+      "A model's settings now say why a draft helper is not used."
+    ],
+    "ru": [
+      "На компьютере с отдельной видеокартой автоматические черновики теперь работают только догадками по тексту; модель-черновик или собственный слой-черновик включаются там, только если выбрать их в настройках модели. По замерам на Radeon RX 7900 XTX с движком AMD ROCm собственный слой ускорил письмо в 1,6 раза, а чтение длинного запроса замедлил в 3–4 раза: это хорошо для чата и плохо для агентов, которые много читают и мало пишут. На компьютерах Apple всё работает как раньше.",
+      "При каждой загрузке модели Hearth измеряет, сколько видеопамяти занято другими программами. Выбранный помощник-черновик, который уже не помещается рядом с моделью, не включается (вместо него работают догадки по тексту): переполненная видеокарта замедляет всю модель во много раз.",
+      "В настройках модели теперь написано, почему помощник-черновик не используется."
+    ]
+  },
   "0.2.40": {
     "en": [
       "Models that carry their own draft layer (Qwen3.8-27B) write faster with nothing to download: with automatic drafting Hearth uses that layer when it fits in graphics memory. The layer guesses the next few words and the model checks them, so the answers stay the model's own.",
