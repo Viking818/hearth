@@ -6,8 +6,7 @@ import { Icon } from './icons.js';
 import { t } from './i18n.js';
 import { api, toast, toastError, set, getState, refreshModels, refreshStatus, pollEngine, fmtMem, fmtDec, fmtDuration, fmtBytes } from './store.js';
 import { Popover, Toggle, FitBadge, promptDialog } from './ui.js';
-
-const CTX = [8192, 16384, 32768, 65536, 131072, 262144];
+import { ctxChoices } from './ctx-sizes.js';
 
 function Field({ label, children, hint }) {
   return html`<div class="field"><span>${label}</span>${children}${hint && html`<small class="muted">${hint}</small>`}</div>`;
@@ -175,7 +174,7 @@ export function ModelSettingsDialog({ model, onClose }) {
         <${Field} label=${t('Conversation context')}>
           <select class="select" value=${v.ctx} onChange=${(e) => change({ ctx: Number(e.target.value) })}>
             <option value="0">${t('As in Settings ({n}K)', { n: Math.round(Math.min(g.contextSize, maxCtx) / 1024) })}</option>
-            ${CTX.filter((c) => c <= maxCtx).map((c) => html`<option value=${c}>${t('{n}K tokens', { n: c / 1024 })}</option>`)}
+            ${ctxChoices(v.ctx, maxCtx).map((c) => html`<option value=${c}>${t('{n}K tokens', { n: Math.round(c / 1024) })}</option>`)}
           </select>
         <//>
         ${!useColibri && html`<${Field} label=${t('Drafting')} hint=${g.speculative === 'off' ? t('Turned off for all models in Settings.') : `${uses === 'mtp' ? t('Uses the MTP draft {name} ({size}): it guesses the next words, the model checks them. Same answers, faster.', { name: draft?.name || '', size: fmtBytes(draft?.size || 0) }) : uses === 'ngram' ? t('Uses guesses from the text itself: much faster for code and edits, the same for new text.') : t('No guessing: every word is worked out one by one.')}${v.drafting === 'auto' && draft && uses === 'ngram' ? ` ${t('The MTP draft is skipped: it would push the model out of graphics memory and slow it down.')}` : ''}`}>

@@ -94,6 +94,12 @@ The long version. For a quick look, see the [README](../README.md).
   search all of Hugging Face, the engine, and **updates** (a newer engine, changed model files; checked daily, never
   installed without asking).
 - **Monitor**: what the model is doing, speed, graphics and memory load, context fill, recent requests, the engine log.
+  On a computer with **several graphics cards** each card has its own numbers (load, memory, temperature), the card
+  the model runs on is marked and shown in the tiles, and another card can be picked to see it there.
+- **Choosing the graphics card**: on a computer with several, Models → This computer lists every card with its
+  memory and lets you choose the one models run on (or leave it to the engine). Hearth then starts the engine on
+  that card (`--device`), with an engine type that can use it (AMD's ROCm build cannot run an NVIDIA card), and
+  counts that card's memory when it says whether a model fits.
 - **Connect apps**: a local **OpenAI-compatible** API at `http://127.0.0.1:7420/v1` and an **Anthropic-compatible** API at
   `http://127.0.0.1:7420`, with copy-paste setup for Claude Code, Codex, OpenCode, Python and curl, and a one-click check.
 - **Phone and tablet**: turn it on in Settings, scan the QR code, and use the whole app from a phone on the same Wi-Fi.
@@ -233,6 +239,7 @@ server/            Node server, no dependencies
   engine-install.mjs finds llama.cpp or downloads the right official build
   colibri.mjs        Colibri, the second engine: its download, the private Python, linking a GGUF, `coli serve`
   hardware.mjs       chip, memory, graphics cards, live load numbers
+  cards.mjs          several graphics cards: each one's numbers, the model's card, the card the user chose
   models.mjs         finds GGUF models on disk (Hearth, LM Studio, Ollama, HF cache)
   catalog.mjs        Hugging Face catalog, file sizes, "will it fit"
   plan.mjs           the memory plan for big models

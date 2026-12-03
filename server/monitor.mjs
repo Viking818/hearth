@@ -1,9 +1,11 @@
 // Live numbers for the Monitor page: what the model is doing, speed, memory, and recent requests.
 import { engineState, engineUrl, engineHeaders } from './engine.mjs';
 import { detectHardware, liveStats } from './hardware.mjs';
+import { getSettings } from './settings.mjs';
 
 const HISTORY = 90; // seconds of sparkline
-const history = { speed: [], prompt: [], gpu: [], gpuMem: [], cpu: [], ram: [] };
+// gpu, gpuMem: the card the Monitor shows first; cards: every card by its id, { util: [], mem: [] }.
+const history = { speed: [], prompt: [], gpu: [], gpuMem: [], cpu: [], ram: [], cards: {} };
 const requests = [];
 const totals = { requests: 0, promptTokens: 0, outputTokens: 0, since: Date.now() };
 
@@ -22,7 +24,9 @@ function push(arr, v) {
 async function sample() {
   const hw = await detectHardware();
   const eng = engineState();
-  stats = await liveStats(hw, eng.pid);
+  // The cards the loaded models are on (as their engines name them), so each card can be marked.
+  const on = eng.loaded.filter((x) => x.status === 'ready' || x.status === 'starting');
+  stats = await liveStats(hw, eng.pid, { engine: { names: on.flatMap((x) => x.cards || []), backend: on[0]?.engine?.backend || '' }, chosen: getSettings().gpuCard || '' });
   let next = { state: eng.status === 'ready' ? 'idle' : eng.status, decoded: 0, promptTokens: 0, promptDone: 0, ctxUsed: 0, ctxMax: eng.ctx, tokPerSec: 0 };
   const url = engineUrl();
   if (url && eng.engine?.kind === 'colibri') {
@@ -60,6 +64,12 @@ async function sample() {
   push(history.speed, next.state === 'generating' ? Math.round(next.tokPerSec * 10) / 10 : 0);
   push(history.gpu, stats.gpu?.util ?? null);
   push(history.gpuMem, stats.gpu?.memUsed ?? null);
+  for (const c of stats.gpus) {
+    const h = (history.cards[c.id] ||= { util: [], mem: [] });
+    push(h.util, c.util);
+    push(h.mem, c.memUsed);
+  }
+  for (const id of Object.keys(history.cards)) if (!stats.gpus.some((c) => c.id === id)) delete history.cards[id];
   push(history.cpu, stats.cpu);
   push(history.ram, stats.ramUsed);
 }

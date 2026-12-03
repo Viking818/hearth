@@ -3,6 +3,7 @@ import { html, useState, useEffect, useRef } from '../vendor/preact-htm.js';
 import { Icon } from './icons.js';
 import { t, tn, locale } from './i18n.js';
 import { useStore, api, toast, toastError, refreshModels, refreshDownloads, refreshStatus, refreshUpdates, loadModel, stopModel, makePrimary, fmtBytes, fmtDuration, modelLabel, getState, set, go } from './store.js';
+import { computerCards, cardChangedSinceLoad } from './cards-view.js';
 import { openModelSettings } from './model-settings.js';
 import { Popover, confirmDialog, FitBadge, PageHead } from './ui.js';
 
@@ -10,7 +11,7 @@ const GBs = (n) => t('{n} GB', { n: (n / 1e9).toLocaleString(locale(), { maximum
 // Memory is sold in binary gigabytes (a "48 GB" Mac has 48 × 1024³ bytes).
 const ramGB = (n) => t('{n} GB', { n: Math.round(n / 1024 ** 3) });
 
-function HardwareCards({ status, engines, onInstall, installing, onBackend, onRecheck, onReload }) {
+function HardwareCards({ status, engines, onInstall, installing, onBackend, onCard, onRecheck, onReload }) {
   const hw = status?.hardware;
   // The engine the next load uses (as the server picks it): one set by hand, else a download of the chosen type.
   const list = engines?.engines || [];
@@ -25,7 +26,8 @@ function HardwareCards({ status, engines, onInstall, installing, onBackend, onRe
     return () => clearTimeout(timer);
   }, [checking, mine?.path, engines]);
   if (!hw) return null;
-  const gpu = hw.gpus?.[0];
+  const cards = computerCards(hw);
+  const several = !hw.unified && cards.length > 1;
   const latest = engines?.latest;
   const canUpdate = latest && cur && latest.build > cur.build;
   // Windows/Linux: the user can pick another build type (e.g. AMD ROCm instead of Vulkan).
@@ -38,11 +40,23 @@ function HardwareCards({ status, engines, onInstall, installing, onBackend, onRe
   const runType = run?.status === 'ready' && run.engine?.backend;
   // (Not when the model runs with Vulkan on purpose: it doesn't fit the card, see the note on the model.)
   const canReload = Boolean(runType && mine && runType !== engines.backend && mine.gpu !== false && run.engineNote?.reason !== 'cpu-part');
+  // A model loaded before another graphics card was chosen: it moves when it loads again.
+  const cardMoved = cardChangedSinceLoad(run, engines);
   return html`<div class="grid c4">
-    <div class="card pad kv"><span class="k">${t('Processor')}</span><span class="v ellipsis" title=${hw.cpuName}>${hw.cpuName || hw.arch}</span><span class="muted" style="font-size:13px">${tn(hw.threads, '{n} thread', '{n} threads')} · ${hw.osName}</span></div>
+    <div class="card pad kv"><span class="k">${t('Processor')}</span><span class="v wrap">${hw.cpuName || hw.arch}</span><span class="muted" style="font-size:13px">${tn(hw.threads, '{n} thread', '{n} threads')} · ${hw.osName}</span></div>
     <div class="card pad kv"><span class="k">${t('Memory')}</span><span class="v">${ramGB(hw.ram)}</span><span class="muted" style="font-size:13px">${hw.unified ? t('Shared with the graphics chip') : t('System RAM')}</span></div>
-    <div class="card pad kv"><span class="k">${t('Graphics')}</span><span class="v ellipsis" title=${gpu?.name}>${gpu ? gpu.name : t('None found')}</span>
-      <span class="muted" style="font-size:13px">${hw.unified ? t('Models up to about {size} run well', { size: GBs(hw.gpuBudget * 0.8) }) : gpu ? t('{size} graphics memory', { size: GBs(hw.gpuBudget) }) : t('Models run on the processor')}</span></div>
+    <div class="card pad kv"><span class="k">${t('Graphics')}</span>
+      ${cards.length
+        ? cards.map((g) => html`<span class="v wrap" key=${g.name}>${g.name}${several && html`<small class="muted"> · ${GBs(g.vram)}</small>`}</span>`)
+        : html`<span class="v">${t('None found')}</span>`}
+      <span class="muted" style="font-size:13px">${hw.unified ? t('Models up to about {size} run well', { size: GBs(hw.gpuBudget * 0.8) }) : several ? t('{size} graphics memory for models', { size: GBs(hw.gpuBudget) }) : cards.length ? t('{size} graphics memory', { size: GBs(hw.gpuBudget) }) : t('Models run on the processor')}</span>
+      ${engines?.cards?.length > 1 && html`<label class="k" style="margin-top:8px" for="gpu-card">${t('Models run on')}</label>
+        <select id="gpu-card" class="select" style="height:32px;font-size:13px;width:100%" value=${engines.card || ''} onChange=${(e) => onCard(e.target.value)}>
+          <option value="">${t('Auto (the engine decides)')}</option>
+          ${engines.cards.map((c) => html`<option value=${c.name}>${c.name}</option>`)}
+        </select>`}
+      ${cardMoved && html`<button class="btn sm primary" style="margin-top:8px;align-self:flex-start" onClick=${onReload}><${Icon} name="refresh-cw" size="sm" /> ${t('Load the model again')}</button>`}
+    </div>
     <div class="card pad kv"><span class="k">${t('Engine')}</span>
       ${engines == null
         ? html`<span class="v muted">${t('Checking…')}</span>`
@@ -96,7 +110,9 @@ function LoadedRun({ e, many }) {
     ${(e.plan?.mode === 'split' || e.plan?.mode === 'ssd-experts') && html`<div class="notice accent"><${Icon} name="hard-drive" /><div><b>${t('Big model mode.')}</b> ${e.plan.detail}. ${t('The first answers are slower while the computer reads the busy experts from the SSD; it speeds up as they settle in memory.')}</div></div>`}
     ${e.gpuBusy && html`<div class="notice"><${Icon} name="alert" /><div><b>${t('Another program is using {used} of the graphics card’s memory.', { used: fmtBytes(e.gpuBusy.used) })}</b> ${t('This model got only {free} of {total}, so it runs slower. Close the other program (Strata, a game, or a second Hearth window) and load the model again.', { free: fmtBytes(e.gpuBusy.free), total: fmtBytes(e.gpuBusy.total) })}</div></div>`}
     ${e.engineNote?.reason === 'cpu-part' && html`<div class="notice accent"><${Icon} name="info" /><div>${t('Part of this model runs on the processor, where AMD’s ROCm build is slow, so it runs with {other}. Models that fit fully on the graphics card use AMD ROCm.', { other: ENGINE_LABELS[e.engineNote.used] || e.engineNote.used })}</div></div>`}
-    ${e.engineNote && e.engineNote.reason !== 'cpu-part' && html`<div class="notice"><${Icon} name="alert" /><div>${t('{type} does not see your graphics card here{why}, so this model runs with {other}.', { type: ENGINE_LABELS[e.engineNote.skipped] || e.engineNote.skipped, why: e.engineNote.why ? ` (${e.engineNote.why})` : '', other: ENGINE_LABELS[e.engineNote.used] || e.engineNote.used })}</div></div>`}
+    ${e.engineNote?.reason === 'card' && html`<div class="notice accent"><${Icon} name="info" /><div>${t('{type} cannot use the graphics card you chose ({card}), so this model runs with {other}.', { type: ENGINE_LABELS[e.engineNote.skipped] || e.engineNote.skipped, card: e.engineNote.card, other: ENGINE_LABELS[e.engineNote.used] || e.engineNote.used })}</div></div>`}
+    ${e.engineNote?.reason === 'card-unseen' && html`<div class="notice"><${Icon} name="alert" /><div>${t('No engine downloaded here can use the graphics card you chose ({card}), so the engine picked the card itself. Download the engine offered under Engine above, then load the model again.', { card: e.engineNote.card })}</div></div>`}
+    ${e.engineNote && !['cpu-part', 'card', 'card-unseen'].includes(e.engineNote.reason) && html`<div class="notice"><${Icon} name="alert" /><div>${t('{type} does not see your graphics card here{why}, so this model runs with {other}.', { type: ENGINE_LABELS[e.engineNote.skipped] || e.engineNote.skipped, why: e.engineNote.why ? ` (${e.engineNote.why})` : '', other: ENGINE_LABELS[e.engineNote.used] || e.engineNote.used })}</div></div>`}
     ${e.fallbacks?.length > 0 && !e.engineNote && e.engine?.backend === 'vulkan' && getState().status?.hardware?.gpus?.some((g) => g.vendor === 'amd') && html`<div class="notice accent"><${Icon} name="zap" /><div><b>${t('This model may run faster with the AMD ROCm engine.')}</b> ${t('Some of its steps are not built into the Vulkan engine yet, so they run a slower way ({steps}). Choose AMD ROCm (HIP) under Engine above, download it, and compare with a speed test.', { steps: e.fallbacks.join(', ') })}</div></div>`}
     ${e.status === 'error' && html`<div class="notice bad"><${Icon} name="alert" /><div>${e.error === 'NO_ENGINE' ? t('Download the engine above, then load the model again.') : e.error}</div></div>`}
   </div>`;
@@ -416,6 +432,17 @@ export function ModelsPage({ route }) {
     }
   };
   // The choice is saved at once, so it stays when the page refreshes and the next load uses it.
+  // The graphics card models run on (a computer with several). The engine type and the memory figure follow it.
+  const chooseCard = async (card) => {
+    setEngines((e) => (e ? { ...e, card } : e));
+    try {
+      setEngines(await api('/api/engines/card', { method: 'POST', body: { card } }));
+      refreshStatus();
+    } catch (err) {
+      toastError(err);
+      loadEngines();
+    }
+  };
   const chooseBackend = async (backend) => {
     setEngines((e) => (e ? { ...e, backend } : e));
     try {
@@ -460,7 +487,7 @@ export function ModelsPage({ route }) {
 
     ${tab === 'mine'
       ? html`
-        <${HardwareCards} status=${status} engines=${engines} onBackend=${chooseBackend} onRecheck=${() => loadEngines()} onReload=${() => status?.engine?.model && loadModel(status.engine.model)} onInstall=${installEngine} installing=${installing || downloads.some((d) => d.kind === 'engine' && (d.state === 'downloading' || d.state === 'finishing'))} />
+        <${HardwareCards} status=${status} engines=${engines} onBackend=${chooseBackend} onCard=${chooseCard} onRecheck=${() => loadEngines()} onReload=${() => status?.engine?.model && loadModel(status.engine.model)} onInstall=${installEngine} installing=${installing || downloads.some((d) => d.kind === 'engine' && (d.state === 'downloading' || d.state === 'finishing'))} />
         <${LoadedCard} status=${status} />
         <${Updates} updates=${updates} onEngine=${installEngine} />
         <${Downloads} downloads=${downloads} kinds=${['model', 'engine']} />

@@ -11,6 +11,7 @@ import http from 'node:http';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hearth-gate-'));
 process.env.HEARTH_DATA_DIR = path.join(tmp, 'data');
+process.env.HEARTH_ENGINE_PORT = '17600'; // its own ports, apart from the other test files that start an engine
 process.env.HEARTH_BOTS_DIR = path.join(tmp, 'Hearth Bots');
 const { updateSettings, DIRS } = await import('../server/settings.mjs');
 const engine = await import('../server/engine.mjs');

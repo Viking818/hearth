@@ -23,7 +23,7 @@ export const MODEL_DEFAULTS = {
 };
 
 const CHOICES = {
-  ctx: [0, 4096, 8192, 16384, 32768, 65536, 131072, 262144],
+  ctx: [0, 4096, 8192, 16384, 32768, 65536, 98304, 131072, 262144],
   drafting: ['auto', 'mtp', 'ngram', 'off'],
   computer: ['full', 'leave20'],
   visionOn: ['auto', 'cpu'],

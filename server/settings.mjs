@@ -6,7 +6,7 @@ import { readJson, writeJson, uid, keepPrivate } from './util.mjs';
 import { dataDir } from './boot.mjs';
 
 export const APP_NAME = 'Hearth';
-export const APP_VERSION = '0.2.38';
+export const APP_VERSION = '0.2.39';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Big files (models, engines) must never land in an iCloud/OneDrive-synced folder like the Desktop,
@@ -49,6 +49,7 @@ const DEFAULTS = {
   scanHfCache: true,
   enginePath: '', // empty = pick automatically
   engineBackend: '', // empty = the best build for this computer; or metal | cuda | rocm | vulkan | cpu
+  gpuCard: '', // the graphics card models run on, by name, on a computer with several ('' = the engine decides)
   engineArgs: '', // extra llama-server arguments for experts
   autoLoad: true, // load the last model when Hearth starts or when an app calls the API
   lastModel: null, // { id, path, mmproj, name }

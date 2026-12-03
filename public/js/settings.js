@@ -10,7 +10,7 @@ import { canSpeak, voicesFor, speak, stopSpeaking } from './voice.js';
 import { Downloads } from './models.js';
 import { UpdateRow, checkNow } from './app-update.js';
 
-const CTX = [8192, 16384, 32768, 65536, 131072, 262144];
+import { ctxChoices } from './ctx-sizes.js';
 
 function Row({ title, text, children, fit = false }) {
   return html`<div class="set-row"><div class="lbl"><b>${title}</b>${text && html`<span>${text}</span>`}</div><div class=${`ctl ${fit ? 'fit' : ''}`}>${children}</div></div>`;
@@ -398,7 +398,7 @@ export function SettingsPage({ route }) {
       <div class="card">
         <${Row} title=${t('Context size')} text=${t('How much text the model keeps in mind at once. Longer uses more memory. Coding tools and long documents want 64K.')}>
           <select class="select" value=${s.contextSize} onChange=${(e) => save({ contextSize: Number(e.target.value) })}>
-            ${CTX.map((c) => html`<option value=${c}>${t('{n}K tokens', { n: c / 1024 })}${c === 32768 ? ` (${t('default')})` : ''}</option>`)}
+            ${ctxChoices(s.contextSize).map((c) => html`<option value=${c}>${t('{n}K tokens', { n: Math.round(c / 1024) })}${c === 32768 ? ` (${t('default')})` : ''}</option>`)}
           </select>
         <//>
         <${Row} title=${t('Images')} text=${t('Load the image helper for models that can see pictures.')}>

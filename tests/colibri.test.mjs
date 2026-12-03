@@ -12,6 +12,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
 process.env.HEARTH_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'hearth-test-'));
+process.env.HEARTH_ENGINE_PORT = '17700'; // its own ports, apart from the other test files that start an engine
 const { updateSettings, DIRS } = await import('../server/settings.mjs');
 const colibri = await import('../server/colibri.mjs');
 const engine = await import('../server/engine.mjs');

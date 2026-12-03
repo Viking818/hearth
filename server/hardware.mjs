@@ -4,15 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { spawn, execFile } from 'node:child_process';
 import { run, GB, IS_MAC, IS_WIN } from './util.mjs';
-
-function vendorOf(name = '') {
-  const n = name.toLowerCase();
-  if (/nvidia|geforce|rtx|gtx|quadro|tesla/.test(n)) return 'nvidia';
-  if (/amd|radeon|ati /.test(n)) return 'amd';
-  if (/intel|arc /.test(n)) return 'intel';
-  if (/apple/.test(n)) return 'apple';
-  return 'other';
-}
+import { getSettings } from './settings.mjs';
+import { vendorOf, realCards, cardBudget, parseWinSample, winCards, cardList, markModel, mainCard, engineMemory } from './cards.mjs';
 
 // RDNA3/RDNA4 cards (RX 7000/9000, Radeon AI PRO, Strix Halo) are the ones the ROCm build supports well.
 function amdGeneration(name = '') {
@@ -145,6 +138,7 @@ export async function detectHardware(force = false) {
     info = { gpus, gpuBudget: dedicated.reduce((s, g) => s + g.vram, 0) };
   }
   cached = { ...base, ...info, cpuName: info.cpuName || base.cpuName, budgetSource: 'estimate' };
+  cached.allCards = cached.gpuBudget; // every real card together, before a card is chosen or an engine has answered
   cached.backend = pickBackend(cached);
   applyEngineDevices();
   return cached;
@@ -185,8 +179,7 @@ export function queryEngineDevices(bin, timeout = 90000) {
   });
 }
 
-// Real graphics cards only: integrated chips also show up, with a slice of the computer's memory.
-export const realCards = (devs) => devs.filter((d) => d.total >= 2 * GB && !/integrated|uhd|iris|radeon\(tm\) graphics|780m|760m|680m|890m|880m/i.test(d.name));
+export { realCards };
 
 // What is known so far about an engine's graphics cards, without asking it.
 export const knownEngineDevices = (bin) => deviceLists.get(bin) || null;
@@ -211,19 +204,21 @@ export function parseDeviceList(out) {
 }
 
 function applyEngineDevices() {
+  if (!cached) return;
   const devs = engineDevices?.devices || [];
-  if (!cached || !devs.length) return;
   if (cached.unified) {
+    if (!devs.length) return;
     cached.gpuBudget = devs[0].total;
     if (cached.gpus[0]) cached.gpus[0].vram = devs[0].total;
     cached.budgetSource = 'engine';
-  } else {
-    const cards = realCards(devs);
-    if (cards.length) {
-      cached.gpuBudget = cards.reduce((s, d) => s + d.total, 0);
-      cached.budgetSource = 'engine';
-    }
+    return;
   }
+  Object.assign(cached, cardBudget({ gpus: cached.gpus, all: cached.allCards, devices: devs, chosen: getSettings().gpuCard || '' }));
+}
+
+/** Call after the chosen card changed: the memory a model may count on follows it. */
+export function cardChanged() {
+  applyEngineDevices();
 }
 
 // The llama.cpp build that suits this computer best.
@@ -296,66 +291,104 @@ async function macGpu() {
   return { util: Number.isFinite(util) ? util : null, memUsed: Number.isFinite(mem) ? mem : null };
 }
 
-async function nvidiaLive() {
+// A number the system gave, or null where it gave none ("[N/A]", an empty file).
+const numberOr = (text) => (String(text ?? '').trim() !== '' && Number.isFinite(Number(text)) ? Number(text) : null);
+
+// Every NVIDIA card with its own numbers (nvidia-smi knows temperature and power too).
+async function nvidiaCards() {
   const out = await run('nvidia-smi', [
-    '--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit',
+    '--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit',
     '--format=csv,noheader,nounits',
   ]);
-  const rows = out.trim().split('\n').filter(Boolean).map((l) => l.split(',').map((s) => Number(s.trim())));
-  if (!rows.length) return null;
-  const sum = (i) => rows.reduce((s, r) => s + (Number.isFinite(r[i]) ? r[i] : 0), 0);
-  return {
-    util: Math.round(sum(0) / rows.length),
-    memUsed: sum(1) * 1024 * 1024,
-    memTotal: sum(2) * 1024 * 1024,
-    temp: Math.max(...rows.map((r) => r[3]).filter(Number.isFinite)),
-    power: Math.round(sum(4)),
-    powerLimit: Math.round(sum(5)),
-  };
+  return out
+    .trim()
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [name, ...rest] = line.split(',').map((x) => x.trim());
+      const [util, used, total, temp, power, limit] = rest.map(numberOr);
+      const mb = (n) => (n == null ? null : n * 1024 * 1024);
+      return { name, vendor: 'nvidia', util, memUsed: mb(used), memTotal: mb(total), temp, power: power == null ? null : Math.round(power), powerLimit: limit == null ? null : Math.round(limit) };
+    })
+    .filter((c) => c.name);
 }
 
-function linuxAmdLive() {
+// Linux: every card the system counts memory for (AMD; NVIDIA cards come from nvidia-smi), with its own numbers.
+function linuxCards() {
+  const out = [];
+  let cards = [];
   try {
-    const cards = fs.readdirSync('/sys/class/drm').filter((d) => /^card\d+$/.test(d));
-    let util = null;
-    let used = 0;
-    let total = 0;
-    for (const c of cards) {
-      const dev = `/sys/class/drm/${c}/device`;
-      const t = Number(fs.readFileSync(`${dev}/mem_info_vram_total`, 'utf8')) || 0;
-      if (!t) continue;
-      total += t;
-      used += Number(fs.readFileSync(`${dev}/mem_info_vram_used`, 'utf8')) || 0;
-      const busy = Number(fs.readFileSync(`${dev}/gpu_busy_percent`, 'utf8'));
-      if (Number.isFinite(busy)) util = Math.max(util ?? 0, busy);
-    }
-    return total ? { util, memUsed: used, memTotal: total } : null;
-  } catch {
-    return null;
+    cards = fs.readdirSync('/sys/class/drm').filter((d) => /^card\d+$/.test(d));
+  } catch {}
+  for (const c of cards) {
+    const dev = `/sys/class/drm/${c}/device`;
+    const text = (f) => {
+      try {
+        return fs.readFileSync(`${dev}/${f}`, 'utf8').trim();
+      } catch {
+        return '';
+      }
+    };
+    const vendorId = text('vendor');
+    const total = numberOr(text('mem_info_vram_total'));
+    if (vendorId === '0x10de' || !total) continue;
+    let temp = null;
+    let power = null;
+    try {
+      const mon = fs.readdirSync(`${dev}/hwmon`).find((d) => /^hwmon\d+$/.test(d));
+      const t = numberOr(text(`hwmon/${mon}/temp1_input`)); // thousandths of a degree
+      const w = numberOr(text(`hwmon/${mon}/power1_average`)); // millionths of a watt
+      if (t != null) temp = Math.round(t / 1000);
+      if (w != null) power = Math.round(w / 1e6);
+    } catch {}
+    const vendor = vendorId === '0x1002' ? 'amd' : vendorId === '0x8086' ? 'intel' : 'other';
+    out.push({ name: text('product_name') || (vendor === 'intel' ? 'Intel graphics' : 'AMD Radeon'), vendor, util: numberOr(text('gpu_busy_percent')), memUsed: numberOr(text('mem_info_vram_used')), memTotal: total, temp, power });
   }
+  return out;
 }
 
-// Graphics load on Windows comes from the system's performance counters, which work for every vendor (AMD, Intel,
+// Graphics numbers on Windows come from the system's performance counters, which work for every vendor (AMD, Intel,
 // NVIDIA). They are read through PowerShell, which is slow to start and costs processor time the engine needs,
 // so starting one for every sample would slow answers down. Instead one PowerShell keeps running while the Monitor
 // page is open and prints a line every 2 seconds; it stops when nobody has asked for a while, or when Hearth stops.
 // The WMI class names are the same in every Windows language (Get-Counter only knows the local counter names).
-// Like Task Manager, the load is that of the busiest engine (models run on the "Compute" engines, games on "3D"),
-// each engine's load being the sum over all programs (instance names are pid_<n>_luid_…_eng_<n>_engtype_<type>).
+//
+// A computer may have several cards, and the counters name them by a number Windows gives each one at start
+// ("luid_0x…_0x…"), not by name. The names come from the registry (HKLM:\SOFTWARE\Microsoft\DirectX: one key a
+// card, with its Description, its AdapterLuid and its DedicatedVideoMemory), read once.
+// A line is JSON (cards.mjs reads it):
+//   busy   load of each engine of each card, summed over all programs (instance names are
+//          pid_<n>_luid_…_eng_<n>_engtype_<type>; models run on the "Compute" engines, games on "3D")
+//   mem    graphics memory in use on each card
+//   proc   graphics memory each program holds on each card (only above 256 MB, to keep the line short)
+//   ws     RAM of the engine programs (llama-server), by process id
+//   names  the registry's names: { "<AdapterLuid>": "<Description>|<DedicatedVideoMemory>" }
 const WIN_GPU_SCRIPT = (parent) => `$ErrorActionPreference = 'SilentlyContinue'
+$names = @{}
+foreach ($k in @(Get-ChildItem 'HKLM:\\SOFTWARE\\Microsoft\\DirectX')) {
+  $p = Get-ItemProperty $k.PSPath
+  if ($p.Description -and $p.AdapterLuid) { $names[[string]$p.AdapterLuid] = ('{0}|{1}' -f $p.Description, $p.DedicatedVideoMemory) }
+}
 while (Get-Process -Id ${parent}) {
   $busy = @{}
   foreach ($x in @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine)) {
     $k = $x.Name -replace '^pid_\\d+_', ''
     $busy[$k] = [double]$busy[$k] + [double]$x.UtilizationPercentage
   }
-  $mem = (@(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory) | Measure-Object DedicatedUsage -Sum).Sum
-  if ($busy.Count -eq 0) { [Console]::Out.WriteLine('none') }
-  else { [Console]::Out.WriteLine(('{0} {1}' -f [math]::Round(($busy.Values | Measure-Object -Maximum).Maximum), [math]::Round([double]$mem))) }
+  $mem = @{}
+  foreach ($x in @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory)) { $mem[[string]$x.Name] = [double]$x.DedicatedUsage }
+  $proc = @{}
+  foreach ($x in @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory)) {
+    if ([double]$x.DedicatedUsage -gt 268435456) { $proc[[string]$x.Name] = [double]$x.DedicatedUsage }
+  }
+  $ws = @{}
+  foreach ($x in @(Get-Process llama-server)) { $ws[[string]$x.Id] = [double]$x.WorkingSet64 }
+  if ($busy.Count -eq 0 -and $mem.Count -eq 0) { [Console]::Out.WriteLine('none') }
+  else { [Console]::Out.WriteLine((@{ busy = $busy; mem = $mem; proc = $proc; ws = $ws; names = $names } | ConvertTo-Json -Compress -Depth 4)) }
   Start-Sleep -Seconds 2
 }`;
 
-const winGpu = { child: null, last: null, askedAt: 0, retryAt: 0, timer: null };
+const winGpu = { child: null, last: null, raw: '', askedAt: 0, retryAt: 0, timer: null };
 
 export function stopWindowsGpu() {
   try {
@@ -363,11 +396,13 @@ export function stopWindowsGpu() {
   } catch {}
   winGpu.child = null;
   winGpu.last = null;
+  winGpu.raw = '';
   clearInterval(winGpu.timer);
   winGpu.timer = null;
 }
 
-// The latest { util, memUsed } (null until the first line), starting the sampler when needed. Exported for tests.
+// The latest sample (cards.mjs: parseWinSample; null until the first line), starting the sampler when needed.
+// Exported for tests.
 export function windowsGpuLive() {
   winGpu.askedAt = Date.now();
   if (!winGpu.child && Date.now() >= winGpu.retryAt) {
@@ -389,8 +424,8 @@ export function windowsGpuLive() {
       buf = lines.pop();
       const line = lines.filter((l) => l.trim()).pop();
       if (!line) return;
-      const [u, m] = line.trim().split(/\s+/).map(Number);
-      winGpu.last = Number.isFinite(u) ? { util: Math.min(100, u), memUsed: Number.isFinite(m) ? m : null } : null;
+      winGpu.raw = line.trim().slice(0, 20000);
+      winGpu.last = parseWinSample(winGpu.raw);
     });
     const gone = () => {
       if (winGpu.child !== child) return;
@@ -412,24 +447,39 @@ export function windowsGpuLive() {
 
 if (IS_WIN) process.on('exit', stopWindowsGpu);
 
-// gpu: false when only memory is wanted (it skips the graphics counters on Windows).
-export async function liveStats(hw, enginePid, { gpu: wantGpu = true } = {}) {
+/** Windows: the sampler's latest line as it came, for finding out why a card's numbers look wrong. */
+export const windowsGpuRaw = () => winGpu.raw;
+
+/**
+ * The computer's load now: { cpu, ramUsed, ramTotal, gpus, gpu, engineMem }.
+ *   gpus       every graphics card with its own numbers (cards.mjs)
+ *   gpu        the one the Monitor shows first: the model's, else the chosen one, else the largest
+ *   engineMem  what the engine program holds
+ * Options: gpu: false when only memory is wanted (it skips the graphics counters);
+ *   engine: { names, backend } of the loaded model's engine, to mark its cards; chosen: the card the user chose.
+ */
+export async function liveStats(hw, enginePid, { gpu: wantGpu = true, engine = null, chosen = '' } = {}) {
   const cpu = cpuPercent();
   const ramTotal = os.totalmem();
   const ramUsed = IS_MAC ? await macMemoryUsed() : ramTotal - os.freemem();
-  let gpu = null;
-  if (!wantGpu) gpu = null;
-  else if (IS_MAC) gpu = { ...(await macGpu()), memTotal: hw.gpuBudget };
-  else if (hw.gpus.some((g) => g.vendor === 'nvidia')) gpu = await nvidiaLive();
-  else if (process.platform === 'linux') gpu = linuxAmdLive();
-  else if (IS_WIN) {
-    const g = windowsGpuLive();
-    gpu = g && { ...g, memTotal: hw.gpuBudget };
+  let gpus = [];
+  let sample = null;
+  if (wantGpu) {
+    if (IS_MAC) gpus = cardList([{ name: hw.gpus[0]?.name || '', vendor: 'apple', ...(await macGpu()), memTotal: hw.gpuBudget }]);
+    else {
+      const nvidia = hw.gpus.some((g) => g.vendor === 'nvidia') ? await nvidiaCards() : [];
+      if (IS_WIN) {
+        sample = windowsGpuLive();
+        gpus = winCards(sample, { gpus: hw.gpus, nvidia, budget: hw.gpuBudget });
+      } else gpus = cardList([...nvidia, ...linuxCards()]);
+    }
+    gpus = markModel(gpus, engine || {});
   }
   let engineMem = null;
-  if (enginePid && !IS_WIN) {
+  if (enginePid && IS_WIN) engineMem = engineMemory(sample, enginePid);
+  else if (enginePid) {
     const rss = Number((await run('ps', ['-o', 'rss=', '-p', String(enginePid)])).trim());
     if (rss) engineMem = rss * 1024;
   }
-  return { cpu, ramUsed, ramTotal, gpu, engineMem };
+  return { cpu, ramUsed, ramTotal, gpus, gpu: mainCard(gpus, chosen), engineMem };
 }

@@ -12,6 +12,7 @@ import { DIRS, getSettings, updateSettings } from './settings.mjs';
 import { listEngines, engineKnowsArch } from './engine-install.mjs';
 import { planModel } from './plan.mjs';
 import { detectHardware, readEngineDevices, listEngineDevices, queryEngineDevices, realCards, BACKEND_LABELS } from './hardware.mjs';
+import { findDevice, sameCard, backendForCard } from './cards.mjs';
 import { findFreePort, sleep, run as runCmd, uid, IS_WIN, GB } from './util.mjs';
 import { t } from './i18n.mjs';
 import { speculativeArgs, engineHelp } from './speed.mjs';
@@ -27,9 +28,17 @@ const alive = new Set(); // every run whose engine process is still running, on 
 let primary = '';
 const logs = [];
 
+// Engines listen on this computer only, on a free port from here up. HEARTH_ENGINE_PORT moves the start: two Hearths
+// that load models at the same moment (tests running side by side, each with a stand-in engine) could otherwise pick
+// the same port, and one would take the other's engine for its own.
+const ENGINE_PORT = Number(process.env.HEARTH_ENGINE_PORT) || 7440;
+
 // fallbacks: the model's combined steps this engine type can't run, so llama.cpp runs them a slower way.
-// engineNote: { skipped, used, why } when the chosen engine type couldn't see the graphics card and another was used.
-const emptyState = () => ({ status: 'stopped', model: null, engine: null, port: 0, pid: 0, ctx: 0, parallel: 1, vision: false, startedAt: 0, readyAt: 0, error: '', speculative: '', options: null, fallbacks: [], engineNote: null, gpuBusy: null });
+// engineNote: { skipped, used, why } when the chosen engine type couldn't see the graphics card and another was used;
+//   reason 'card': it cannot use the card the user chose; reason 'card-unseen': no engine here can, so the engine decided.
+// cards: the graphics cards the model is on, as the engine names them (the Monitor marks them).
+// card: the card chosen for models when this one loaded ('' = none), so the page can tell when the choice changed.
+const emptyState = () => ({ status: 'stopped', model: null, engine: null, port: 0, pid: 0, ctx: 0, parallel: 1, vision: false, startedAt: 0, readyAt: 0, error: '', speculative: '', options: null, fallbacks: [], engineNote: null, gpuBusy: null, cards: [], card: '' });
 
 // The plan's numbers are kept; its words are made per request, in the language of the page that asks.
 function publicState(r) {
@@ -150,12 +159,16 @@ async function chooseEngine(model) {
   const s = getSettings();
   if (s.enginePath) return list.find((e) => e.path === s.enginePath) || list[0];
   const hw = await detectHardware();
-  const want = s.engineBackend || hw.backend;
+  // The card the user chose (a card that is no longer in the computer is no choice), and an engine type that can use it.
+  const asked = s.engineBackend || hw.backend;
+  const card = asked !== 'cpu' && (hw.gpus || []).some((g) => sameCard(g.name, s.gpuCard)) ? s.gpuCard : '';
+  const want = backendForCard(card, asked);
   // A downloaded build of the chosen type first, then the newest one, but only builds that know the model.
   const order = [...new Set([...list.filter((e) => e.source === 'downloaded' && e.backend === want), ...list])];
   const knows = order.filter((e) => engineKnowsArch(e.path, model?.arch));
   if (!knows.length) return { ...order[0], tooOld: true };
-  const picked = await pickSeeingEngine(knows, hw, want, listEngineDevices);
+  const forCard = await pickForCard(knows, card, listEngineDevices);
+  const picked = forCard || (await pickSeeingEngine(knows, hw, want, listEngineDevices));
   // AMD's ROCm builds are made without the processor's fast instructions (AVX2 and the like: llama.cpp turns them off
   // in builds made the way AMD makes them), so a model that doesn't fit on the graphics card, whose experts partly
   // run on the processor, gets very slow with them. Such a model runs with Vulkan; models that fit use AMD ROCm.
@@ -163,11 +176,27 @@ async function chooseEngine(model) {
     const o = effectiveOptions(model, hw, getModelSettings(model.id));
     const plan = planModel(hw, model, { ctx: o.ctx, vision: o.vision, kv: o.kv, visionCpu: o.visionCpu, margin: o.margin, lowRam: o.lowRam, othersNeed: othersNeed(model.id) });
     if (plan.mode !== 'gpu') {
-      const vulkan = await pickVulkan(knows, listEngineDevices);
+      const vulkan = forCard ? await pickForCard(knows.filter((e) => e.backend === 'vulkan'), card, listEngineDevices) : await pickVulkan(knows, listEngineDevices);
       if (vulkan) return { ...vulkan, note: { skipped: 'rocm', used: 'vulkan', why: '', reason: 'cpu-part' } };
     }
   }
+  // The engine type the user chose cannot use the card they chose: the card wins, and the page says so.
+  if (forCard && s.engineBackend && forCard.backend !== s.engineBackend) return { ...forCard, note: { skipped: s.engineBackend, used: forCard.backend, why: '', reason: 'card', card } };
   return picked;
+}
+
+/**
+ * The first engine in `order` that can use the graphics card the user chose (its list of devices names the card),
+ * or null: no card chosen, or no engine here can use it. An engine that has not answered yet is not counted on.
+ * devicesOf(path) resolves { devices }, or null when not known.
+ */
+export async function pickForCard(order, card, devicesOf) {
+  if (!card) return null;
+  for (const e of order) {
+    if (e.backend === 'cpu') continue;
+    if (findDevice((await devicesOf(e.path))?.devices, card)) return e;
+  }
+  return null;
 }
 
 // A Vulkan engine that sees the graphics card, if one is downloaded.
@@ -225,7 +254,7 @@ function savePids() {
 function loadSignature(model) {
   const s = getSettings();
   const { lastTest, tests, ...ms } = getModelSettings(model.id);
-  return JSON.stringify([model.path, model.mmproj || '', ms, s.contextSize, s.vision, s.speculative, s.engineArgs, s.parallel, s.enginePath, s.engineBackend]);
+  return JSON.stringify([model.path, model.mmproj || '', ms, s.contextSize, s.vision, s.speculative, s.engineArgs, s.parallel, s.enginePath, s.engineBackend, s.gpuCard]);
 }
 
 // True when the model runs (or is loading) with the settings saved for it now.
@@ -270,10 +299,13 @@ export async function startEngine(model) {
 // Another program holding the graphics card's memory (Strata, a game, a second Hearth that loaded the model too)
 // leaves this model less of the card, so it runs slower. The engine says what is free right before loading.
 const gbText = (n) => `${(n / 1024 ** 3).toFixed(1)} GB`;
-export async function gpuTakenByOthers(bin, hw, r, devicesNow = queryEngineDevices) {
+// card: the card the model is started on, when the user chose one (what is on the other cards does not matter then).
+export async function gpuTakenByOthers(bin, hw, r, devicesNow = queryEngineDevices, card = '') {
   if (hw.unified || !(hw.gpus || []).some((g) => g.vram >= 2 * 1024 ** 3)) return null;
   if ([...alive].some((x) => x !== r && !x.cancelled)) return null; // Hearth's own other models use it
-  const cards = realCards((await devicesNow(bin, 20000))?.devices || []);
+  const all = realCards((await devicesNow(bin, 20000))?.devices || []);
+  const own = findDevice(all, card);
+  const cards = own ? [own] : all;
   if (!cards.length) return null;
   const total = cards.reduce((s, d) => s + d.total, 0);
   const free = cards.reduce((s, d) => s + d.free, 0);
@@ -297,12 +329,21 @@ async function launch(r) {
   r.state.engine = used;
   r.state.engineNote = note || null;
   if (note?.reason === 'cpu-part') log('Part of this model runs on the processor, where AMD’s ROCm build is slow (it is made without AVX2), so it runs with Vulkan.', 'hearth', r);
+  else if (note?.reason === 'card') log(`${BACKEND_LABELS[note.skipped] || note.skipped} can't use the chosen graphics card (${note.card}); using ${BACKEND_LABELS[note.used] || note.used} instead.`, 'hearth', r);
   else if (note) log(`${BACKEND_LABELS[note.skipped] || note.skipped} can't see the graphics card here${note.why ? ` (${note.why})` : ''}; using ${BACKEND_LABELS[note.used] || note.used} instead.`, 'hearth', r);
-  await readEngineDevices(engine.path).catch(() => {}); // the real GPU memory, for the plan below
-  const port = await findFreePort(7440 + Math.floor(Math.random() * 20));
+  const devices = await readEngineDevices(engine.path).catch(() => []); // the real GPU memory, for the plan below
+  // The card the user chose, under the name this engine gives it ("Vulkan1", "CUDA0").
+  const device = findDevice(devices, s.gpuCard);
+  r.state.cards = device ? [device.name] : realCards(devices).map((d) => d.name);
+  r.state.card = s.gpuCard || '';
+  if (s.gpuCard && !device && !note) {
+    r.state.engineNote = { reason: 'card-unseen', card: s.gpuCard, used: engine.backend || '' };
+    log(`No engine here can use the chosen graphics card (${s.gpuCard}); the engine picks the card itself.`, 'hearth', r);
+  }
+  const port = await findFreePort(ENGINE_PORT + Math.floor(Math.random() * 20));
   if (r.cancelled) return;
   const hw = await detectHardware();
-  r.state.gpuBusy = await gpuTakenByOthers(engine.path, hw, r);
+  r.state.gpuBusy = await gpuTakenByOthers(engine.path, hw, r, queryEngineDevices, device ? device.name : '');
   if (r.state.gpuBusy) log(`Only ${gbText(r.state.gpuBusy.free)} of the graphics card's ${gbText(r.state.gpuBusy.total)} is free: another program uses ${gbText(r.state.gpuBusy.used)} (Strata, a game, or a second Hearth). This model gets less of the card and runs slower; close that program and load the model again.`, 'hearth', r);
   if (r.cancelled) return;
   const o = effectiveOptions(model, hw, getModelSettings(model.id));
@@ -323,6 +364,8 @@ async function launch(r) {
   if (s.parallel > 1) args.push('--kv-unified');
   if (opts.vision) args.push('--mmproj', model.mmproj);
   args.push(...supportedOnly(plan.args, help));
+  // The user's own engine options win here too.
+  if (device && !extra.some((a) => a === '--device' || a === '-dev')) args.push(...supportedOnly(['--device', device.id], help));
   if (o.threads) args.push('-t', String(o.threads), '-tb', String(o.threads)); // leave the rest for the user's work
   if (r.cancelled) return; // stopped or replaced while we were checking
   args.push(...spec.args, ...extra);
@@ -416,7 +459,7 @@ async function launchColibri(r) {
     return;
   }
   if (r.cancelled) return;
-  const port = await findFreePort(7440 + Math.floor(Math.random() * 20));
+  const port = await findFreePort(ENGINE_PORT + Math.floor(Math.random() * 20));
   if (r.cancelled) return;
   const c = serveCommand({ model, dir, port, key: r.key, alias: modelAlias(model), ctx: o.ctx, hw });
   r.state.engine = { kind: 'colibri', tag: c.tag, build: c.tag, backend: c.backend, path: c.cmd, source: 'colibri' };

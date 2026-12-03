@@ -4,6 +4,7 @@ import { Icon } from './icons.js';
 import { useStore, api, fmtMem, fmtNum, fmtDec, fmtDuration, modelLabel, copyText } from './store.js';
 import { Sparkline, PageHead } from './ui.js';
 import { t, tn, locale } from './i18n.js';
+import { shownCard } from './cards-view.js';
 
 const STATES = () => [
   ['idle', t('Idle')],
@@ -32,17 +33,69 @@ function Stat({ label, big, unit, detail, spark, max, bar, color }) {
   </div>`;
 }
 
+// The card picked for the tiles on this device ('' = the one the model runs on).
+const PICK_KEY = 'hearth.monitorCard';
+function readPick() {
+  try {
+    return localStorage.getItem(PICK_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+// Every graphics card with its own numbers, on a computer with more than one. Picking a card puts it in the tiles above.
+function Cards({ cards, shown, picked, onPick }) {
+  return html`<div class="section">
+    <h2>${t('Graphics cards')}${picked && html` <button class="btn sm" onClick=${() => onPick('')}>${t('Show the model’s card')}</button>`}</h2>
+    <p class="sub">${t('The tiles above show the card the model runs on. Pick another card to see it there.')}</p>
+    <div class="card" style="overflow-x:auto">
+      <table class="table gpu-cards">
+        <thead><tr><th>${t('Card')}</th><th class="num">${t('Card load')}</th><th>${t('Memory')}</th><th class="num">${t('Temperature')}</th></tr></thead>
+        <tbody>
+          ${cards.map((c) => {
+            const fill = c.memUsed != null && c.memTotal ? c.memUsed / c.memTotal : null;
+            return html`<tr key=${c.id} class=${c.id === shown?.id ? 'on' : ''}>
+              <td><label class="row" style="gap:10px;cursor:pointer">
+                <input type="radio" name="monitor-card" checked=${c.id === shown?.id} onChange=${() => onPick(c.id)} />
+                <b>${c.name || t('Graphics')}</b>
+                ${c.model && html`<span class="badge ok">${t('The model runs here')}</span>`}
+              </label></td>
+              <td class="num">${c.util != null ? `${c.util} %` : '–'}</td>
+              <td style="min-width:200px">
+                ${c.memUsed != null ? (c.memTotal ? t('{used} of {total}', { used: fmtMem(c.memUsed), total: fmtMem(c.memTotal) }) : fmtMem(c.memUsed)) : '–'}
+                ${fill != null && html`<div class="progress" style="margin-top:6px"><i style=${{ width: `${Math.min(100, fill * 100)}%`, background: fill > 0.9 ? 'var(--bad)' : fill > 0.75 ? 'var(--warn)' : '' }}></i></div>`}
+              </td>
+              <td class="num">${c.temp != null ? `${c.temp} °C` : '–'}${c.power ? html`<div class="faint" style="font-size:12px">${t('{w} W', { w: c.power })}</div>` : ''}</td>
+            </tr>`;
+          })}
+        </tbody>
+      </table>
+    </div>
+  </div>`;
+}
+
 function Overview({ snap, status }) {
   const { live, stats, history, engine, hardware } = snap;
-  const gpu = stats?.gpu;
+  const [picked, setPicked] = useState(readPick);
+  const pick = (id) => {
+    setPicked(id);
+    try {
+      if (id) localStorage.setItem(PICK_KEY, id);
+      else localStorage.removeItem(PICK_KEY);
+    } catch {}
+  };
+  const cards = stats?.gpus || [];
+  const gpu = shownCard(stats, picked);
+  // The picked card's own history; the server's (the model's card) when nothing is picked or the list is not sent.
+  const own = gpu?.id && gpu.id !== stats?.gpu?.id ? history.cards?.[gpu.id] : null;
   const lastDone = snap.requests.find((r) => r.status === 'done' && r.tokPerSec);
   const speedNow = live.state === 'generating' ? live.tokPerSec : 0;
   const ctxFill = live.ctxMax ? live.ctxUsed / live.ctxMax : 0;
-  const gpuName = hardware.gpus?.[0]?.name || t('Graphics');
+  const gpuName = gpu?.name || hardware.gpus?.[0]?.name || t('Graphics');
   return html`
     <div class="grid c4">
       <${Stat} label=${t('Speed')} big=${speedNow ? fmtDec(speedNow) : lastDone ? fmtDec(lastDone.tokPerSec) : '–'} unit=${t('tok/s')} detail=${speedNow ? t('now') : lastDone ? t('last reply') : t('no replies yet')} spark=${history.speed} />
-      <${Stat} label=${t('Graphics load')} big=${gpu?.util != null ? gpu.util : '–'} unit=${gpu?.util != null ? '%' : ''} detail=${gpuName} spark=${history.gpu} max=${100} color="var(--info)" />
+      <${Stat} label=${t('Graphics load')} big=${gpu?.util != null ? gpu.util : '–'} unit=${gpu?.util != null ? '%' : ''} detail=${gpuName} spark=${own ? own.util : history.gpu} max=${100} color="var(--info)" />
       <${Stat} label=${hardware.unified ? t('Graphics memory (shared)') : t('Graphics memory')} big=${gpu?.memUsed != null ? fmtMem(gpu.memUsed) : '–'} detail=${gpu?.memTotal ? t('of {total} the GPU can use', { total: fmtMem(gpu.memTotal) }) : ''} bar=${gpu?.memUsed != null && gpu?.memTotal ? gpu.memUsed / gpu.memTotal : null} />
       <${Stat} label=${t('Processor')} big=${stats?.cpu ?? '–'} unit=${stats?.cpu != null ? '%' : ''} detail=${tn(hardware.threads, '{n} thread', '{n} threads')} spark=${history.cpu} max=${100} color="var(--warn)" />
       <${Stat} label=${t('System memory')} big=${stats ? fmtMem(stats.ramUsed) : '–'} detail=${stats ? t('of {total}', { total: fmtMem(stats.ramTotal) }) : ''} bar=${stats ? stats.ramUsed / stats.ramTotal : null} />
@@ -52,6 +105,7 @@ function Overview({ snap, status }) {
         ? html`<${Stat} label=${t('Graphics temperature')} big=${gpu.temp} unit="°C" detail=${gpu.power ? t('{w} W of {max} W', { w: gpu.power, max: gpu.powerLimit }) : ''} />`
         : html`<${Stat} label=${t('Totals')} big=${fmtNum(snap.totals.requests)} unit=${t('requests')} detail=${t('{read} read · {written} written', { read: fmtNum(snap.totals.promptTokens), written: fmtNum(snap.totals.outputTokens) })} />`}
     </div>
+    ${cards.length > 1 && html`<${Cards} cards=${cards} shown=${gpu} picked=${picked && gpu?.id === picked ? picked : ''} onPick=${pick} />`}
     <div class="section">
       <h2>${t('Recent requests')}</h2>
       <${Requests} requests=${snap.requests.slice(0, 12)} />

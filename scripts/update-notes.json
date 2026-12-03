@@ -1,4 +1,20 @@
 {
+  "0.2.39": {
+    "en": [
+      "On a computer with several graphics cards, the Monitor page now shows each card by itself (load, memory, temperature) and marks the card the model runs on. Before, it could show only an NVIDIA card while the model ran on another one.",
+      "You can choose the graphics card models run on: Models, This computer, \"Models run on\". Hearth starts the engine on that card and counts its memory.",
+      "\"This computer\" lists every graphics card with its own memory, and long names are no longer cut off.",
+      "\"Engine memory\" on the Monitor page now shows a number on Windows.",
+      "A 96K context size, between 64K and 128K."
+    ],
+    "ru": [
+      "На компьютере с несколькими видеокартами страница «Монитор» теперь показывает каждую карту отдельно (загрузка, память, температура) и отмечает карту, на которой работает модель. Раньше она могла показывать только карту NVIDIA, хотя модель работала на другой.",
+      "Можно выбрать видеокарту для моделей: «Модели», «Этот компьютер», «Модели работают на». Hearth запускает движок на этой карте и считает её память.",
+      "«Этот компьютер» показывает все видеокарты, каждую со своей памятью; длинные названия больше не обрезаются.",
+      "«Память движка» на странице «Монитор» теперь показывает число и на Windows.",
+      "Размер контекста 96K, между 64K и 128K."
+    ]
+  },
   "0.2.38": {
     "en": [
       "When an app sends two long conversations at once and they do not fit the model's context together, Hearth now answers them one after the other. Before, the engine failed both with \"Context size has been exceeded\".",

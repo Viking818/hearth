@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { ROOT, DIRS, APP_NAME, APP_VERSION, getSettings, updateSettings, publicSettings, newApiKey, modelsDir, PHONE_MAY_SET } from './settings.mjs';
-import { detectHardware, BACKEND_LABELS, backendChoices, readEngineDevices, knownEngineDevices, listEngineDevices } from './hardware.mjs';
+import { detectHardware, BACKEND_LABELS, backendChoices, readEngineDevices, knownEngineDevices, listEngineDevices, cardChanged, windowsGpuRaw } from './hardware.mjs';
+import { backendForCard, backendsForCard, sameCard } from './cards.mjs';
 import { listLocalModels, findLocalModel, SOURCE_LABELS, linkShared } from './models.mjs';
 import { catalogFor, searchHf, repoChoices, hfTree, quantsOf, modelFileDest } from './catalog.mjs';
 import { startDownload, listDownloads, cancelDownload } from './downloads.mjs';
@@ -177,11 +178,19 @@ function openPath(p) {
   else spawn('xdg-open', [p], { detached: true, stdio: 'ignore' }).unref();
 }
 
+// Real graphics cards (not the processor's own small chip), which a model can be put on. None on a Mac: its one chip
+// is all there is to choose.
+const realCardsOf = (hw) => (hw.unified ? [] : (hw.gpus || []).filter((g) => g.vram >= 2 * 1024 ** 3));
+
 // The engines on this computer for the Models page: which type is chosen, the newest build of it, the downloads that
 // don't start (and why), and for each engine whether it sees the graphics card (gpu: true, false or null = not known).
+// card: the graphics card the user chose for models ('' = the engine decides); cards: the ones to choose from (only
+// on a computer with more than one real card). The engine type follows the card: AMD's engine cannot run an NVIDIA card.
 async function enginesInfo(asked) {
   const hw = await detectHardware();
-  const backend = asked || getSettings().engineBackend || hw.backend;
+  const cards = realCardsOf(hw);
+  const card = cards.some((g) => sameCard(g.name, getSettings().gpuCard)) ? getSettings().gpuCard : '';
+  const backend = asked || backendForCard(card, getSettings().engineBackend || hw.backend);
   let latest = null;
   let latestError = '';
   try {
@@ -195,7 +204,8 @@ async function enginesInfo(asked) {
     if (!seen && e.backend === backend && !hw.unified) listEngineDevices(e.path).catch(() => {});
     return { ...e, gpu: seen ? seen.devices.length > 0 : null, gpuNote: seen?.note || '' };
   });
-  return { engines, broken: brokenEngines(), latest, latestError, backend, recommended: hw.backend, choices: backendChoices(hw), labels: BACKEND_LABELS };
+  const choices = backendChoices(hw).filter((b) => !card || b === 'cpu' || backendsForCard(card).includes(b));
+  return { engines, broken: brokenEngines(), latest, latestError, backend, recommended: backendForCard(card, hw.backend), choices, labels: BACKEND_LABELS, card, cards: cards.length > 1 ? cards.map((g) => ({ name: g.name, vram: g.vram })) : [] };
 }
 
 // The memory plan for one model with its own settings (or settings the page is trying out).
@@ -536,6 +546,15 @@ async function handleAppApi(req, res, url) {
     updateSettings({ engineBackend: backend === hw.backend ? '' : backend });
     return sendJson(res, 200, await enginesInfo(backend));
   }
+  // The graphics card models run on, on a computer with several. Counts from the next load.
+  if (m === 'POST' && p === '/api/engines/card') {
+    const card = String((await readJsonBody(req)).card || '');
+    const hw = await detectHardware();
+    if (card && !realCardsOf(hw).some((g) => g.name === card)) return sendError(res, 400, t('This graphics card is not in this computer.'));
+    updateSettings({ gpuCard: card });
+    cardChanged(); // the memory a model may count on is now this card's
+    return sendJson(res, 200, await enginesInfo());
+  }
   if (m === 'POST' && p === '/api/engines/install') {
     const { backend } = await readJsonBody(req);
     const hw = await detectHardware();
@@ -548,7 +567,11 @@ async function handleAppApi(req, res, url) {
   if (m === 'DELETE' && seg[1] === 'downloads' && seg[2]) return sendJson(res, 200, { ok: cancelDownload(seg[2]) });
 
   // Monitor
-  if (m === 'GET' && p === '/api/monitor') return sendJson(res, 200, await monitorSnapshot());
+  if (m === 'GET' && p === '/api/monitor') {
+    const snap = await monitorSnapshot();
+    // ?raw=1: also what Windows' counters said, as it came (for finding out why a card's numbers look wrong).
+    return sendJson(res, 200, url.searchParams.get('raw') ? { ...snap, cardsRaw: windowsGpuRaw() } : snap);
+  }
 
   // Chats
   if (m === 'GET' && p === '/api/chats') {
