@@ -12,7 +12,7 @@ const PRESETS = path.join(DIRS.data, 'presets.json');
 
 export const MODEL_DEFAULTS = {
   ctx: 0, // 0 = the general setting (Settings → Context size)
-  drafting: 'auto', // auto = what measured fastest for the model; mtp = its MTP draft; ngram = guesses from the text; off
+  drafting: 'auto', // auto = its draft model or its own draft layer when that fits, else guesses; draft = its draft model; own = its own draft layer; ngram = guesses from the text; off
   computer: 'full', // full = all the speed; leave20 = leave a fifth of the processor and GPU memory for other work
   vision: true, // read pictures, when the model has an image helper (and images are on in Settings)
   visionOn: 'auto', // auto = the image helper runs on the GPU; cpu = on the processor, to save GPU memory
@@ -24,7 +24,7 @@ export const MODEL_DEFAULTS = {
 
 const CHOICES = {
   ctx: [0, 4096, 8192, 16384, 32768, 65536, 98304, 131072, 262144],
-  drafting: ['auto', 'mtp', 'ngram', 'off'],
+  drafting: ['auto', 'draft', 'own', 'ngram', 'off'],
   computer: ['full', 'leave20'],
   visionOn: ['auto', 'cpu'],
   kv: ['auto', 'f16', 'q8_0', 'q4_0'],
@@ -41,7 +41,8 @@ export function cleanModelSettings(patch = {}) {
   for (const [k, v] of Object.entries(patch || {})) {
     if (!(k in MODEL_DEFAULTS)) continue;
     if (CHOICES[k]) {
-      const val = k === 'ctx' ? Number(v) : v;
+      // "mtp" was the only kind of draft until 0.2.39 (0.2.40 added block drafters): it now reads as "the draft model", whatever its kind.
+      const val = k === 'ctx' ? Number(v) : k === 'drafting' && v === 'mtp' ? 'draft' : v;
       if (CHOICES[k].includes(val)) out[k] = val;
     } else if (k === 'vision') out.vision = Boolean(v);
     else if (k === 'args') out.args = String(v || '').trim().slice(0, 2000);
@@ -78,7 +79,7 @@ export function workThreads(hw) {
 
 /**
  * What the engine and the memory plan use for one model: its own settings on top of the general ones.
- * Returns { ctx, kv, vision, visionCpu, margin, lowRam, drafting, threads, args }.
+ * Returns { ctx, kv, vision, visionCpu, margin, lowRam, drafting, draft, ownDraft, threads, args }.
  */
 export function effectiveOptions(model, hw, ms = getModelSettings(model.id)) {
   const s = getSettings();
@@ -96,7 +97,8 @@ export function effectiveOptions(model, hw, ms = getModelSettings(model.id)) {
     margin: leave ? Math.max(FIT_MARGIN, budget * 0.2) : FIT_MARGIN,
     lowRam: ms.lowRam === 'ssd' && Boolean(model.moe),
     drafting: s.speculative === 'off' ? 'off' : ms.drafting,
-    draft: (model.drafts || [])[0] || null, // the MTP draft made for this model, smallest first
+    draft: (model.drafts || [])[0] || null, // the draft made for this model: a block drafter first, then the smallest MTP draft
+    ownDraft: Boolean(model.ownDraft), // the model carries its own draft layer: no file needed
     threads: leave ? workThreads(hw) : 0,
     args: ms.args || '',
   };

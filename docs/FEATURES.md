@@ -104,11 +104,19 @@ The long version. For a quick look, see the [README](../README.md).
   `http://127.0.0.1:7420`, with copy-paste setup for Claude Code, Codex, OpenCode, Python and curl, and a one-click check.
 - **Phone and tablet**: turn it on in Settings, scan the QR code, and use the whole app from a phone on the same Wi-Fi.
 - **Model settings** (the sliders button next to each model): conversation context,
-  drafting (automatic, the model's MTP draft, guesses from the text, or off), computer use (*leave 20% for my work* or
-  *full performance*), reading pictures (on the GPU or the processor), and for experts the context memory (F16, INT8,
-  INT4), low-RAM mode (experts from the SSD), several models at once and extra engine options. The memory estimate
-  follows every change; settings can be saved under a name and applied to other models; **Speed test** loads the model
-  with these settings and measures how fast it reads and writes.
+  drafting (automatic, the model's draft model, its own draft layer, guesses from the text, or off), computer use
+  (*leave 20% for my work* or *full performance*), reading pictures (on the GPU or the processor), and for experts the
+  context memory (F16, INT8, INT4), low-RAM mode (experts from the SSD), several models at once and extra engine
+  options. The memory estimate follows every change; settings can be saved under a name and applied to other models;
+  **Speed test** loads the model with these settings and measures how fast it reads and writes.
+- **Draft models**: a small helper that guesses several next words at once, which the model then checks in one
+  pass; the answers stay the model's own. Some models carry such a helper inside their own file (Qwen3.8-27B): with
+  "automatic" drafting Hearth uses that layer when it fits on the graphics card beside the model (about 0.5 GB),
+  with nothing to download. For Qwen3.8-27B (and its fine-tunes) the model's settings also offer to download the
+  makers' DFlash 2 drafter (1.1 GB, checked against its published checksum): faster still for code, tables and
+  step-by-step explanations, slower for plain text in Russian. A downloaded drafter is used first, from the next load
+  on, when it fits; an engine too old for it (before build 12399) falls back to the own layer or to guesses from the
+  text.
 - **Several models at once** (Settings → Running models, or in a model's settings): loading another model keeps the
   others; apps choose a model by its name (`/v1/models` lists them), the chat uses the default one.
 - **Settings**: language, context size, images, guess-and-check speed-up, parallel slots, memory, tools, voice, phones,
@@ -233,7 +241,8 @@ server/            Node server, no dependencies
   api.mjs            /v1 OpenAI + Anthropic API: forwards to the engine, adds date, assistant and memory to chats
   engine.mjs         starts/stops llama-server with the chosen model
   pool.mjs           the turn-taking for long requests when the engine's slots share one context
-  speed.mjs          guess-and-check decoding: MTP drafts and guesses from the text
+  speed.mjs          guess-and-check decoding: draft models and guesses from the text
+  drafters.mjs       draft models: what a draft file is, which model it goes with, the ones Hearth can download
   model-settings.mjs each model's own settings, saved sets of settings
   speedtest.mjs      the speed test
   engine-install.mjs finds llama.cpp or downloads the right official build

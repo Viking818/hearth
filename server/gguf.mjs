@@ -160,6 +160,11 @@ export function readGgufMeta(file) {
       // MTP drafts: one "next words" layer that guesses ahead for the main model (guess-and-check decoding).
       nextn: g('nextn_predict_layers') || 0,
       nextnShared: Boolean(g('nextn_shared_target_tensors')),
+      // Drafters (DFlash): a separate small model that guesses a block of words from the main model's inner layers.
+      targetLayers: Array.isArray(g('target_layers')) ? g('target_layers') : [],
+      selectorRank: g('selector_rank') || 0,
+      baseModel: kv['general.base_model.0.name'] || '',
+      tokenizerPre: kv['tokenizer.ggml.pre'] || '',
       isProjector: arch === 'clip' || Boolean(kv['clip.has_vision_encoder']),
       // A later part of a split model (DeepSeek-V4.1's shared Engram file is part 6 of every size): not a model alone.
       splitNo: Number(kv['split.no']) || 0,

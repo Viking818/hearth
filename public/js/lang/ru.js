@@ -957,16 +957,29 @@ export default {
   'GPU holds about {size}, with {cache} for the busiest experts · the rest are read from the SSD when needed (slower)':
     'На видеочипе около {size}, из них {cache} под самых занятых экспертов · остальные читаются с SSD по мере надобности (медленнее)',
   'The model could not be loaded.': 'Не удалось загрузить модель.',
-  'MTP draft': 'MTP-черновик',
+  'Draft model': 'Модель-черновик',
   'Guesses from the text': 'Догадки по тексту',
-  'MTP drafting on': 'MTP-черновик включён',
-  'The MTP draft could not be loaded with this engine. In the model’s settings, set Drafting to “Guesses from the text” or update the engine.':
-    'MTP-черновик не загружается этим движком. В настройках модели выберите для черновиков «Догадки по тексту» или обновите движок.',
-  'Uses the MTP draft {name} ({size}): it guesses the next words, the model checks them. Same answers, faster.':
-    'Работает MTP-черновик {name} ({size}): он угадывает следующие слова, модель их проверяет. Ответы те же, но быстрее.',
+  'draft model on': 'модель-черновик вкл',
+  'Its own draft layer': 'Свой слой-черновик',
+  'own draft layer on': 'свой слой-черновик вкл',
+  'Uses the model’s own draft layer: it guesses the next few words, the model checks them. Same answers, faster, and nothing to download.':
+    'Работает собственный слой-черновик модели: он угадывает несколько следующих слов, модель их проверяет. Ответы те же, но быстрее, и скачивать ничего не нужно.',
+  'The model’s own draft layer is skipped: there is no room for it in graphics memory.': 'Собственный слой-черновик не используется: для него нет места в видеопамяти.',
+  'This model already guesses with its own draft layer. A draft model made for it can be downloaded ({size}): code, tables and step-by-step explanations come faster still with it, plain text in Russian comes slower. You can switch between the two here.':
+    'Эта модель уже угадывает своим слоем-черновиком. Для неё можно скачать модель-черновик ({size}): с ней код, таблицы и пошаговые объяснения приходят ещё быстрее, а обычный текст на русском медленнее. Переключаться между ними можно здесь.',
+  'The draft model could not be loaded with this engine. In the model’s settings, set Drafting to “Guesses from the text” or update the engine.':
+    'Модель-черновик не загружается этим движком. В настройках модели выберите для черновиков «Догадки по тексту» или обновите движок.',
+  'Uses the draft model {name} ({size}): it guesses the next words, the model checks them. Same answers, faster.':
+    'Работает модель-черновик {name} ({size}): она угадывает следующие слова, модель их проверяет. Ответы те же, но быстрее.',
   'Uses guesses from the text itself: much faster for code and edits, the same for new text.': 'Догадки берутся из самого текста: намного быстрее для кода и правок, для нового текста — так же.',
   'No guessing: every word is worked out one by one.': 'Без догадок: каждое слово считается по одному.',
-  'The MTP draft is skipped: it would push the model out of graphics memory and slow it down.': 'MTP-черновик не используется: он вытеснил бы часть модели из видеопамяти и замедлил её.',
+  'The draft model is skipped: it would push the model out of graphics memory and slow it down.': 'Модель-черновик не используется: она вытеснила бы часть модели из видеопамяти и замедлила её.',
+  'A draft model made for this model can be downloaded ({size}). It guesses several next words at once and the model checks them: the answers stay the model’s own and come faster, most of all code, tables and step-by-step explanations. Plain text in Russian can come a little slower.':
+    'Для этой модели можно скачать модель-черновик ({size}). Она угадывает сразу несколько следующих слов, а модель их проверяет: ответы остаются ответами самой модели и приходят быстрее, особенно код, таблицы и пошаговые объяснения. Обычный текст на русском может идти чуть медленнее.',
+  'Download ({size})': 'Скачать ({size})',
+  'Downloading… {pct}%': 'Скачивается… {pct}%',
+  'The draft model is here. Load the model again to use it.': 'Модель-черновик скачана. Загрузите модель заново, чтобы она заработала.',
+  'There is no draft model to download for this model.': 'Для этой модели нет модели-черновика для скачивания.',
   'The model was reloaded or stopped during the test. Run the test again.': 'Модель перезагрузилась или остановилась во время проверки. Запустите проверку ещё раз.',
   'The model ran out of memory while answering. Close other big apps or unload other models and try again. If it keeps happening, use a shorter context or Low-RAM mode in the model’s settings.':
     'Модели не хватило памяти во время ответа. Закройте другие большие программы или выгрузите другие модели и попробуйте снова. Если повторяется — уменьшите контекст или включите «Режим малой памяти» в настройках модели.',

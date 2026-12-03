@@ -15,7 +15,7 @@ import { detectHardware, readEngineDevices, listEngineDevices, queryEngineDevice
 import { findDevice, sameCard, backendForCard } from './cards.mjs';
 import { findFreePort, sleep, run as runCmd, uid, IS_WIN, GB } from './util.mjs';
 import { t } from './i18n.mjs';
-import { speculativeArgs, engineHelp } from './speed.mjs';
+import { speculativeArgs, engineHelp, draftingFor } from './speed.mjs';
 import { getModelSettings, effectiveOptions } from './model-settings.mjs';
 import { importModel, serveCommand, adaptBody } from './colibri.mjs';
 import { createGate, tokensNeeded } from './pool.mjs';
@@ -254,7 +254,8 @@ function savePids() {
 function loadSignature(model) {
   const s = getSettings();
   const { lastTest, tests, ...ms } = getModelSettings(model.id);
-  return JSON.stringify([model.path, model.mmproj || '', ms, s.contextSize, s.vision, s.speculative, s.engineArgs, s.parallel, s.enginePath, s.engineBackend, s.gpuCard]);
+  // The draft file too: one downloaded after the model was loaded is only used from the next load on.
+  return JSON.stringify([model.path, model.mmproj || '', ms, s.contextSize, s.vision, s.speculative, s.engineArgs, s.parallel, s.enginePath, s.engineBackend, s.gpuCard, model.drafts?.[0]?.path || '']);
 }
 
 // True when the model runs (or is loading) with the settings saved for it now.
@@ -351,8 +352,8 @@ async function launch(r) {
   // Guess-and-check decoding (see speed.mjs); the user's own engine options win.
   const extra = [...splitArgs(s.engineArgs), ...splitArgs(o.args)];
   const base = { ctx: o.ctx, vision: Boolean(o.vision && model.mmproj && fs.existsSync(model.mmproj)), kv: o.kv, visionCpu: o.visionCpu, margin: o.margin, lowRam: o.lowRam, othersNeed: othersNeed(model.id) };
-  const draftFits = Boolean(o.draft) && planModel(hw, model, { ...base, draftBytes: o.draft.size }).mode === 'gpu';
-  const spec = extra.includes('--spec-type') ? { args: [], mode: '', draftBytes: 0 } : await speculativeArgs(model, engine, o.drafting, o.draft, draftFits);
+  const d = draftingFor(o, (bytes) => planModel(hw, model, { ...base, draftBytes: bytes }).mode === 'gpu');
+  const spec = extra.includes('--spec-type') ? { args: [], mode: '', draftBytes: 0 } : await speculativeArgs(model, engine, o.drafting, o.draft, d.draftFits, d.own);
   const opts = { ...base, draftBytes: spec.draftBytes };
   const plan = planModel(hw, model, opts);
   r.planInput = { hw, model, opts };
@@ -506,7 +507,7 @@ export function explainEngineError(msg) {
 function explainCrash(r) {
   const mine = logs.filter((l) => l.src === r.model.id);
   const tail = mine.slice(-40).map((l) => l.text).join('\n');
-  if (/failed to load draft model/i.test(tail)) return t('The MTP draft could not be loaded with this engine. In the model’s settings, set Drafting to “Guesses from the text” or update the engine.');
+  if (/failed to load draft model/i.test(tail)) return t('The draft model could not be loaded with this engine. In the model’s settings, set Drafting to “Guesses from the text” or update the engine.');
   if (/unknown model architecture|unsupported model|failed to load model/i.test(tail) && /architecture/i.test(tail))
     return t('This engine is too old for this model. Download the latest engine in Models → Engine.');
   if (/out of memory|failed to allocate|ErrorOutOfDeviceMemory|insufficient memory|cudaMalloc failed/i.test(tail))

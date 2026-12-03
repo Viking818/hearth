@@ -99,7 +99,7 @@ function LoadedRun({ e, many }) {
       <span class=${`badge ${badge}`}>${e.status === 'starting' ? html`<${Icon} name="loader" cls="spin" />` : ''} ${label}</span>
       <b style="font-size:16px">${modelLabel(m)}</b>
       ${many && e.primary && html`<span class="badge accent" title=${t('The chat, and apps that don’t name a model, use this one.')}>${t('Default')}</span>`}
-      <span class="muted">${[e.ctx && t('{n}K context', { n: Math.round(e.ctx / 1024) }), e.vision && (o.visionCpu ? t('sees images (on the processor)') : t('sees images')), o.kv && o.kv !== 'f16' && t('context memory {type}', { type: o.kv === 'q8_0' ? 'INT8' : 'INT4' }), o.threads && t('leaves 20% for your work'), e.speculative && (e.speculative.startsWith('mtp') ? t('MTP drafting on') : t('guess-and-check on')), m && fmtBytes(m.size), e.engine && (e.engine.kind === 'colibri' ? t('Colibri {tag}', { tag: e.engine.tag }) : t('engine b{build}', { build: e.engine.build }))].filter(Boolean).join(' · ')}</span>
+      <span class="muted">${[e.ctx && t('{n}K context', { n: Math.round(e.ctx / 1024) }), e.vision && (o.visionCpu ? t('sees images (on the processor)') : t('sees images')), o.kv && o.kv !== 'f16' && t('context memory {type}', { type: o.kv === 'q8_0' ? 'INT8' : 'INT4' }), o.threads && t('leaves 20% for your work'), e.speculative && (e.speculative === 'ngram' ? t('guess-and-check on') : e.speculative === 'own' ? t('own draft layer on') : t('draft model on')), m && fmtBytes(m.size), e.engine && (e.engine.kind === 'colibri' ? t('Colibri {tag}', { tag: e.engine.tag }) : t('engine b{build}', { build: e.engine.build }))].filter(Boolean).join(' · ')}</span>
       <span class="grow"></span>
       ${e.status === 'starting' && html`<span class="muted">${fmtDuration(now - e.startedAt)}</span>`}
       ${e.status === 'ready' && e.readyAt && html`<span class="muted">${t('Loaded in {time}', { time: fmtDuration(e.readyAt - e.startedAt) })}</span>`}
@@ -407,7 +407,7 @@ export function ModelsPage({ route }) {
             } else if (d.kind === 'model') {
               toast(t('{name} is ready to load', { name: d.label }));
               refreshModels();
-            }
+            } else if (d.kind === 'draft') refreshModels();
           }
         }
         if (d.kind === 'engine' && d.state === 'error') setInstalling(false);
@@ -490,10 +490,10 @@ export function ModelsPage({ route }) {
         <${HardwareCards} status=${status} engines=${engines} onBackend=${chooseBackend} onCard=${chooseCard} onRecheck=${() => loadEngines()} onReload=${() => status?.engine?.model && loadModel(status.engine.model)} onInstall=${installEngine} installing=${installing || downloads.some((d) => d.kind === 'engine' && (d.state === 'downloading' || d.state === 'finishing'))} />
         <${LoadedCard} status=${status} />
         <${Updates} updates=${updates} onEngine=${installEngine} />
-        <${Downloads} downloads=${downloads} kinds=${['model', 'engine']} />
+        <${Downloads} downloads=${downloads} kinds=${['model', 'engine', 'draft']} />
         <${LocalModels} models=${models} status=${status} />`
       : html`
-        <${Downloads} downloads=${downloads.filter((d) => d.state === 'downloading' || d.state === 'queued' || d.state === 'finishing')} kinds=${['model', 'engine']} />
+        <${Downloads} downloads=${downloads.filter((d) => d.state === 'downloading' || d.state === 'queued' || d.state === 'finishing')} kinds=${['model', 'engine', 'draft']} />
         <${Catalog} catalog=${catalog} onDownload=${download} activeRepos=${activeRepos} />
         <${HfSearch} onDownload=${download} />`}
   </div></div>`;

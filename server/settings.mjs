@@ -6,7 +6,7 @@ import { readJson, writeJson, uid, keepPrivate } from './util.mjs';
 import { dataDir } from './boot.mjs';
 
 export const APP_NAME = 'Hearth';
-export const APP_VERSION = '0.2.39';
+export const APP_VERSION = '0.2.40';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Big files (models, engines) must never land in an iCloud/OneDrive-synced folder like the Desktop,

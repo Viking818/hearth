@@ -5,7 +5,7 @@ import os from 'node:os';
 import { spawn, execFile } from 'node:child_process';
 import { run, GB, IS_MAC, IS_WIN } from './util.mjs';
 import { getSettings } from './settings.mjs';
-import { vendorOf, realCards, cardBudget, parseWinSample, winCards, cardList, markModel, mainCard, engineMemory } from './cards.mjs';
+import { vendorOf, realCards, cardBudget, parseWinSample, winCards, cardList, markModel, mainCard, engineMemory, nvidiaRow } from './cards.mjs';
 
 // RDNA3/RDNA4 cards (RX 7000/9000, Radeon AI PRO, Strix Halo) are the ones the ROCm build supports well.
 function amdGeneration(name = '') {
@@ -300,17 +300,7 @@ async function nvidiaCards() {
     '--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit',
     '--format=csv,noheader,nounits',
   ]);
-  return out
-    .trim()
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => {
-      const [name, ...rest] = line.split(',').map((x) => x.trim());
-      const [util, used, total, temp, power, limit] = rest.map(numberOr);
-      const mb = (n) => (n == null ? null : n * 1024 * 1024);
-      return { name, vendor: 'nvidia', util, memUsed: mb(used), memTotal: mb(total), temp, power: power == null ? null : Math.round(power), powerLimit: limit == null ? null : Math.round(limit) };
-    })
-    .filter((c) => c.name);
+  return out.trim().split('\n').map(nvidiaRow).filter(Boolean);
 }
 
 // Linux: every card the system counts memory for (AMD; NVIDIA cards come from nvidia-smi), with its own numbers.

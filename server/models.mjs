@@ -6,6 +6,7 @@ import path from 'node:path';
 import { getSettings, modelsDir } from './settings.mjs';
 import { readGgufMeta, readGgufLayout, isGguf } from './gguf.mjs';
 import { hash, exists } from './util.mjs';
+import { draftTypeOf, draftSuits } from './drafters.mjs';
 
 const QUANT_RE = /(?:^|[-_.])((?:UD-)?(?:I?Q\d(?:_[A-Z0-9]+)*|MXFP4(?:_MOE)?|NVFP4|BF16|F16|F32))(?=$|[-_.])/i;
 
@@ -109,13 +110,15 @@ function entry(file, source, extra = {}) {
   const size = totalSize(file);
   if (!size) return null;
   const embedding = /bert|embed/i.test(m.arch) || (!m.hasChatTemplate && /embed/i.test(file));
-  // An MTP draft has only its extra layer (a few dozen tensors); it helps a main model, it doesn't chat.
-  const draft = m.nextn > 0 && m.tensors < 300;
+  // A draft (an MTP layer as a file, or a DFlash drafter) helps a main model, it doesn't chat: see drafters.mjs.
+  const draftType = draftTypeOf(m);
+  const draft = Boolean(draftType);
   const layout = embedding || draft ? null : layoutOf(file);
   return {
     id: hash(file),
     path: file,
     name: extra.name || prettyName(file, source, m),
+    title: m.name, // the name written inside the file (Ollama's own names can leave the model's family out)
     quant: extra.quant || quantOf(file),
     size,
     source,
@@ -128,6 +131,9 @@ function entry(file, source, extra = {}) {
     kind: embedding ? 'embedding' : draft ? 'draft' : 'chat',
     nextn: m.nextn,
     nextnShared: m.nextnShared,
+    ownDraft: !embedding && !draft && m.nextn > 0, // a whole model that carries its own draft layer (speed.mjs)
+    ...(draft ? { draftType, targetLayers: m.targetLayers, baseModel: m.baseModel } : {}),
+    tokenizerPre: m.tokenizerPre,
     hasTemplate: m.hasChatTemplate,
     mmproj: '',
     layout,
@@ -241,15 +247,17 @@ export function listLocalModels(force = false) {
     }
   }
   if (getSettings().scanOllama) for (const e of scanOllama()) add(e);
-  // Each MTP draft goes with the models it was made for: same architecture, width and number of layers.
+  // Each draft goes with the models it was made for (drafters.mjs says which).
   const drafts = list.filter((d) => d.kind === 'draft');
+  const rank = (d) => (d.draftType === 'dflash2' ? 0 : d.draftType === 'dflash' ? 1 : 2);
   for (const m of list) {
     if (m.kind !== 'chat') continue;
     m.drafts = drafts
-      .filter((d) => d.arch === m.arch && d.meta.embedding === m.meta.embedding && d.layers - d.nextn === m.layers)
-      // Self-contained drafts first: "shared" ones borrow tables from the main model, which not every engine can do.
-      .sort((a, b) => Number(a.nextnShared) - Number(b.nextnShared) || a.size - b.size)
-      .map((d) => ({ id: d.id, path: d.path, size: d.size, shared: d.nextnShared, name: path.basename(d.path) }));
+      .filter((d) => draftSuits(d, m))
+      // A block drafter before an MTP draft (it guesses more words a pass). Among MTP drafts the self-contained
+      // ones first: "shared" ones borrow tables from the main model, which not every engine can do.
+      .sort((a, b) => rank(a) - rank(b) || Number(a.nextnShared) - Number(b.nextnShared) || a.size - b.size)
+      .map((d) => ({ id: d.id, type: d.draftType, path: d.path, size: d.size, shared: d.nextnShared, name: path.basename(d.path) }));
   }
   list.sort((a, b) => (a.source === 'hearth' ? -1 : 0) - (b.source === 'hearth' ? -1 : 0) || a.name.localeCompare(b.name));
   lastScan = { at: Date.now(), list };

@@ -11,12 +11,13 @@ import { backendForCard, backendsForCard, sameCard } from './cards.mjs';
 import { listLocalModels, findLocalModel, SOURCE_LABELS, linkShared } from './models.mjs';
 import { catalogFor, searchHf, repoChoices, hfTree, quantsOf, modelFileDest } from './catalog.mjs';
 import { startDownload, listDownloads, cancelDownload } from './downloads.mjs';
+import { drafterFor, drafterJob } from './drafters.mjs';
 import { listEngines, latestEngine, installEngine, brokenEngines } from './engine-install.mjs';
 import { planModel } from './plan.mjs';
 import { startEngine, stopEngine, engineState, engineLogs, cleanupOrphan, killEngineSync, modelAlias, setPrimary } from './engine.mjs';
 import { getModelSettings, setModelSettings, effectiveOptions, listPresets, savePreset, deletePreset, MODEL_DEFAULTS } from './model-settings.mjs';
 import { speedTest } from './speedtest.mjs';
-import { draftingChoice } from './speed.mjs';
+import { draftingFor, OWN_DRAFT_BYTES } from './speed.mjs';
 import { monitorSnapshot, busyRequests } from './monitor.mjs';
 import { handleApi } from './api.mjs';
 import { listChats, searchChats, getChat, saveChat, deleteChat, flagChat } from './chats.mjs';
@@ -212,9 +213,8 @@ async function enginesInfo(asked) {
 function planFor(hw, model, settings) {
   const o = effectiveOptions(model, hw, settings || getModelSettings(model.id));
   const base = { ctx: o.ctx, vision: o.vision, kv: o.kv, visionCpu: o.visionCpu, margin: o.margin, lowRam: o.lowRam };
-  const draftFits = Boolean(o.draft) && planModel(hw, model, { ...base, draftBytes: o.draft.size }).mode === 'gpu';
-  const drafting = draftingChoice(o.drafting, o.draft, draftFits);
-  return { plan: planModel(hw, model, { ...base, draftBytes: drafting === 'mtp' ? o.draft.size : 0 }), options: { ...o, draftingUses: drafting } };
+  const d = draftingFor(o, (bytes) => planModel(hw, model, { ...base, draftBytes: bytes }).mode === 'gpu');
+  return { plan: planModel(hw, model, { ...base, draftBytes: d.bytes }), options: { ...o, draftingUses: d.choice } };
 }
 
 async function localModelsWithFit() {
@@ -226,6 +226,22 @@ async function localModelsWithFit() {
     vision: Boolean(m.mmproj),
     fit: planFor(hw, { ...m, meta }).plan,
   }));
+}
+
+// The draft model of one model, for its settings: the one in use, or the one Hearth can download for it.
+function draftInfo(model) {
+  const d = (model.drafts || [])[0];
+  const offer = drafterFor(model);
+  return { installed: d ? { name: d.name, size: d.size, type: d.type || 'mtp' } : null, offer: offer ? { type: offer.type, size: offer.size, repo: offer.repo } : null, own: model.ownDraft ? { size: OWN_DRAFT_BYTES } : null };
+}
+
+// Downloads the draft model made for this model into Hearth's models folder (one file, checked by its checksum).
+function downloadDraft(model) {
+  const job = drafterJob(model, modelsDir());
+  if (!job) throw Object.assign(new Error(t('There is no draft model to download for this model.')), { status: 404 });
+  const token = getSettings().hfToken;
+  const headers = token ? { authorization: `Bearer ${token}` } : {};
+  return startDownload({ ...job, files: job.files.map((f) => ({ ...f, headers })), onDone: async () => void listLocalModels(true) });
 }
 
 function hfUrl(repo, file) {
@@ -490,7 +506,7 @@ async function handleAppApi(req, res, url) {
   if (m === 'POST' && p === '/api/engine/primary') return sendJson(res, 200, setPrimary((await readJsonBody(req)).id));
 
   // One model's own settings, a preview of its memory plan with other settings, and a speed test
-  if (seg[1] === 'models' && seg[2] && ['settings', 'plan', 'speedtest'].includes(seg[3])) {
+  if (seg[1] === 'models' && seg[2] && ['settings', 'plan', 'speedtest', 'draft'].includes(seg[3])) {
     const model = findLocalModel(seg[2]);
     if (!model) return sendError(res, 404, t('Model not found'));
     await devicesReady;
@@ -499,7 +515,7 @@ async function handleAppApi(req, res, url) {
       const settings = getModelSettings(model.id);
       const { plan, options } = planFor(hw, model);
       const colibri = { supported: colibriSupports(model), ...(await colibriState(hw)) };
-      return sendJson(res, 200, { settings, defaults: MODEL_DEFAULTS, plan, options, general: { contextSize: getSettings().contextSize, vision: getSettings().vision, speculative: getSettings().speculative, multiModel: getSettings().multiModel }, presets: listPresets(), colibri });
+      return sendJson(res, 200, { settings, defaults: MODEL_DEFAULTS, plan, options, general: { contextSize: getSettings().contextSize, vision: getSettings().vision, speculative: getSettings().speculative, multiModel: getSettings().multiModel }, presets: listPresets(), colibri, draft: draftInfo(model) });
     }
     if (seg[3] === 'settings' && m === 'PUT') {
       const body = await readJsonBody(req);
@@ -514,6 +530,7 @@ async function handleAppApi(req, res, url) {
       return sendJson(res, 200, planFor(hw, model, { ...getModelSettings(model.id), ...body }));
     }
     if (seg[3] === 'speedtest' && m === 'POST') return sendJson(res, 200, await speedTest(model));
+    if (seg[3] === 'draft' && m === 'POST') return sendJson(res, 200, downloadDraft(model));
   }
 
   // Saved settings

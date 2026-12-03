@@ -4,7 +4,7 @@
 import { html, useState, useEffect, useRef } from '../vendor/preact-htm.js';
 import { Icon } from './icons.js';
 import { t } from './i18n.js';
-import { api, toast, toastError, set, getState, refreshModels, refreshStatus, pollEngine, fmtMem, fmtDec, fmtDuration, fmtBytes } from './store.js';
+import { api, toast, toastError, set, getState, refreshModels, refreshStatus, refreshDownloads, pollEngine, fmtMem, fmtDec, fmtDuration, fmtBytes } from './store.js';
 import { Popover, Toggle, FitBadge, promptDialog } from './ui.js';
 import { ctxChoices } from './ctx-sizes.js';
 
@@ -24,6 +24,7 @@ export function ModelSettingsDialog({ model, onClose }) {
   const [dirty, setDirty] = useState(false);
   const [tests, setTests] = useState({}); // the last test with each engine
   const [colibri, setColibri] = useState(null);
+  const [draftJob, setDraftJob] = useState(null); // the draft model's download, while it runs
   const timer = useRef(0);
 
   useEffect(() => {
@@ -92,6 +93,31 @@ export function ModelSettingsDialog({ model, onClose }) {
     }
     setBusy('');
   };
+  // The draft model made for this model: one file, downloaded on request and used from the next load on.
+  const downloadDraft = async () => {
+    try {
+      let job = await api(`/api/models/${model.id}/draft`, { method: 'POST' });
+      setDraftJob(job);
+      while (job && (job.state === 'queued' || job.state === 'downloading' || job.state === 'finishing')) {
+        await new Promise((r) => setTimeout(r, 1000));
+        await refreshDownloads();
+        job = getState().downloads.find((d) => d.id === job.id) || null;
+        setDraftJob(job);
+      }
+      setDraftJob(null);
+      if (job?.state === 'error') throw new Error(job.error || t('Failed'));
+      if (job?.state !== 'done') return; // cancelled
+      await refreshModels();
+      const d = await api(`/api/models/${model.id}/settings`);
+      setData((x) => ({ ...x, draft: d.draft }));
+      setPlan(d.plan);
+      setUses(d.options?.draftingUses || '');
+      toast(t('The draft model is here. Load the model again to use it.'));
+    } catch (err) {
+      setDraftJob(null);
+      toastError(err);
+    }
+  };
   // Colibri, the second engine: downloaded once (about 30 MB with its Python on Windows), on the computer itself.
   const installColibri = async () => {
     try {
@@ -132,7 +158,10 @@ export function ModelSettingsDialog({ model, onClose }) {
   const g = data.general;
   const maxCtx = model.ctxTrain || 262144;
   const hasPictures = Boolean(model.mmproj);
-  const draft = (model.drafts || [])[0];
+  const draft = data.draft?.installed || null;
+  const offer = data.draft?.offer || null;
+  const own = data.draft?.own || null; // the model carries its own draft layer: nothing to download
+  const drafted = uses && uses !== 'ngram' && uses !== 'off' && uses !== 'own';
   const moe = Boolean(model.moe);
   const useColibri = v.engine === 'colibri';
   const colibriMissing = useColibri && !colibri?.installed;
@@ -177,15 +206,28 @@ export function ModelSettingsDialog({ model, onClose }) {
             ${ctxChoices(v.ctx, maxCtx).map((c) => html`<option value=${c}>${t('{n}K tokens', { n: Math.round(c / 1024) })}</option>`)}
           </select>
         <//>
-        ${!useColibri && html`<${Field} label=${t('Drafting')} hint=${g.speculative === 'off' ? t('Turned off for all models in Settings.') : `${uses === 'mtp' ? t('Uses the MTP draft {name} ({size}): it guesses the next words, the model checks them. Same answers, faster.', { name: draft?.name || '', size: fmtBytes(draft?.size || 0) }) : uses === 'ngram' ? t('Uses guesses from the text itself: much faster for code and edits, the same for new text.') : t('No guessing: every word is worked out one by one.')}${v.drafting === 'auto' && draft && uses === 'ngram' ? ` ${t('The MTP draft is skipped: it would push the model out of graphics memory and slow it down.')}` : ''}`}>
+        ${!useColibri && html`<${Field} label=${t('Drafting')} hint=${g.speculative === 'off' ? t('Turned off for all models in Settings.') : `${drafted ? t('Uses the draft model {name} ({size}): it guesses the next words, the model checks them. Same answers, faster.', { name: draft?.name || '', size: fmtBytes(draft?.size || 0) }) : uses === 'own' ? t('Uses the model’s own draft layer: it guesses the next few words, the model checks them. Same answers, faster, and nothing to download.') : uses === 'ngram' ? t('Uses guesses from the text itself: much faster for code and edits, the same for new text.') : t('No guessing: every word is worked out one by one.')}${v.drafting === 'auto' && draft && !drafted && uses !== 'off' ? ` ${t('The draft model is skipped: it would push the model out of graphics memory and slow it down.')}` : ''}${v.drafting === 'auto' && own && uses === 'ngram' ? ` ${t('The model’s own draft layer is skipped: there is no room for it in graphics memory.')}` : ''}`}>
           <select class="select" value=${v.drafting} onChange=${(e) => change({ drafting: e.target.value })}>
             <option value="auto">${t('Automatic (recommended)')}</option>
-            <option value="mtp" disabled=${!draft}>${t('MTP draft')}</option>
+            <option value="draft" disabled=${!draft}>${t('Draft model')}</option>
+            ${(own || v.drafting === 'own') && html`<option value="own" disabled=${!own}>${t('Its own draft layer')}</option>`}
             <option value="ngram">${t('Guesses from the text')}</option>
             <option value="off">${t('Off')}</option>
           </select>
         <//>`}
       </div>
+
+      ${!useColibri && offer && g.speculative !== 'off' && html`<div class="ms-row ms-draft">
+        <div class="grow" style="min-width:0">
+          <b>${t('Draft model')}</b><br />
+          <span class="muted" style="font-size:13px">${own
+            ? t('This model already guesses with its own draft layer. A draft model made for it can be downloaded ({size}): code, tables and step-by-step explanations come faster still with it, plain text in Russian comes slower. You can switch between the two here.', { size: fmtBytes(offer.size) })
+            : t('A draft model made for this model can be downloaded ({size}). It guesses several next words at once and the model checks them: the answers stay the model’s own and come faster, most of all code, tables and step-by-step explanations. Plain text in Russian can come a little slower.', { size: fmtBytes(offer.size) })}</span>
+        </div>
+        ${draftJob
+          ? html`<span class="muted" style="align-self:center;white-space:nowrap"><${Icon} name="loader" cls="spin" size="sm" /> ${t('Downloading… {pct}%', { pct: draftJob.total ? Math.round((draftJob.done / draftJob.total) * 100) : 0 })}</span>`
+          : html`<button class="btn sm primary" style="align-self:center;white-space:nowrap" onClick=${downloadDraft}><${Icon} name="download" size="sm" /> ${t('Download ({size})', { size: fmtBytes(offer.size) })}</button>`}
+      </div>`}
 
       ${!useColibri && html`<${Field} label=${t('Computer use')} hint=${v.computer === 'leave20' ? t('The model leaves a fifth of the processor and graphics memory free, so other apps stay quick. Big models get a little slower.') : t('The model may use the whole processor and all the graphics memory it can get.')}>
         <div class="seg" style="align-self:flex-start">

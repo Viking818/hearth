@@ -246,3 +246,13 @@ test('the context lists on the pages offer 96K, and show a saved size that is no
   assert.ok(!ctxChoices(32768, 65536).includes(98304), 'nothing above what the model can take');
   assert.ok(!ctxChoices(0).includes(0), '0 is “as in Settings”, a line of its own');
 });
+
+test('a row of nvidia-smi becomes a card: whole degrees and watts, and nothing where it says [N/A]', async () => {
+  const { nvidiaRow } = await import('../server/cards.mjs');
+  // As a PC's driver printed it on 2026-12-02: the temperature came with hundredths, and the page showed "35.41 °C".
+  const c = nvidiaRow('NVIDIA GeForce RTX 3060, 0, 9342, 12288, 35.41, 13.94, 170.00');
+  assert.deepEqual(c, { name: 'NVIDIA GeForce RTX 3060', vendor: 'nvidia', util: 0, memUsed: 9342 * 1024 * 1024, memTotal: 12288 * 1024 * 1024, temp: 35, power: 14, powerLimit: 170 });
+  const old = nvidiaRow('Tesla K80, 12, 100, 11441, 40, [N/A], [N/A]');
+  assert.deepEqual([old.temp, old.power, old.powerLimit], [40, null, null]);
+  assert.equal(nvidiaRow(''), null);
+});

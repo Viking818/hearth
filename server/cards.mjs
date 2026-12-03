@@ -17,6 +17,23 @@ export function vendorOf(name = '') {
   return 'other';
 }
 
+// A number the system gave, or null where it gave none ("[N/A]", an empty field).
+const numberOr = (text) => (String(text ?? '').trim() !== '' && Number.isFinite(Number(text)) ? Number(text) : null);
+const whole = (n) => (n == null ? null : Math.round(n));
+
+/**
+ * One row of `nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit
+ * --format=csv,noheader,nounits` as a card, or null for an empty row. Degrees and watts are whole numbers (some
+ * drivers print the temperature with hundredths).
+ */
+export function nvidiaRow(line) {
+  const [name, ...rest] = String(line).split(',').map((x) => x.trim());
+  if (!name) return null;
+  const [util, used, total, temp, power, limit] = rest.map(numberOr);
+  const mb = (n) => (n == null ? null : n * 1024 * 1024);
+  return { name, vendor: 'nvidia', util: whole(util), memUsed: mb(used), memTotal: mb(total), temp: whole(temp), power: whole(power), powerLimit: whole(limit) };
+}
+
 // Not cards: Windows' own software driver, remote-desktop and virtual displays.
 const NOT_A_CARD = /basic (render|display)|remote|virtual|parsec|meta /i;
 

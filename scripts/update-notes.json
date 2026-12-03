@@ -1,4 +1,18 @@
 {
+  "0.2.40": {
+    "en": [
+      "Models that carry their own draft layer (Qwen3.8-27B) write faster with nothing to download: with automatic drafting Hearth uses that layer when it fits in graphics memory. The layer guesses the next few words and the model checks them, so the answers stay the model's own.",
+      "For Qwen3.8-27B and its fine-tunes, the model's settings offer to download a draft model (1.1 GB). Code, tables and step-by-step explanations come faster still with it; plain text in Russian comes slower.",
+      "A new drafting choice in a model's settings, \"Its own draft layer\", to switch between the two.",
+      "The Monitor page shows a graphics card's temperature and power as whole numbers (some drivers print hundredths)."
+    ],
+    "ru": [
+      "Модели со своим слоем-черновиком (Qwen3.8-27B) пишут быстрее, и скачивать ничего не нужно: при автоматических черновиках Hearth включает этот слой, когда он помещается в видеопамять. Слой угадывает несколько следующих слов, модель их проверяет, так что ответы остаются ответами самой модели.",
+      "Для Qwen3.8-27B и её вариантов в настройках модели можно скачать модель-черновик (1,1 ГБ). С ней код, таблицы и пошаговые объяснения приходят ещё быстрее, а обычный текст на русском медленнее.",
+      "Новый вариант черновиков в настройках модели, «Свой слой-черновик»: им можно переключаться между этими двумя способами.",
+      "Страница «Монитор» показывает температуру и мощность видеокарты целыми числами (некоторые драйверы печатают сотые доли)."
+    ]
+  },
   "0.2.39": {
     "en": [
       "On a computer with several graphics cards, the Monitor page now shows each card by itself (load, memory, temperature) and marks the card the model runs on. Before, it could show only an NVIDIA card while the model ran on another one.",
