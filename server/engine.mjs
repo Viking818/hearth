@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { DIRS, getSettings, updateSettings } from './settings.mjs';
-import { listEngines, engineKnowsArch } from './engine-install.mjs';
+import { listEngines, engineKnowsArch, engineNewEnough, engineBuildFor } from './engine-install.mjs';
 import { planModel } from './plan.mjs';
 import { detectHardware, readEngineDevices, listEngineDevices, queryEngineDevices, realCards, BACKEND_LABELS } from './hardware.mjs';
 import { findDevice, sameCard, backendForCard } from './cards.mjs';
@@ -38,7 +38,7 @@ const ENGINE_PORT = Number(process.env.HEARTH_ENGINE_PORT) || 7440;
 //   reason 'card': it cannot use the card the user chose; reason 'card-unseen': no engine here can, so the engine decided.
 // cards: the graphics cards the model is on, as the engine names them (the Monitor marks them).
 // card: the card chosen for models when this one loaded ('' = none), so the page can tell when the choice changed.
-const emptyState = () => ({ status: 'stopped', model: null, engine: null, port: 0, pid: 0, ctx: 0, parallel: 1, vision: false, startedAt: 0, readyAt: 0, error: '', speculative: '', options: null, fallbacks: [], engineNote: null, gpuBusy: null, cards: [], card: '' });
+const emptyState = () => ({ status: 'stopped', model: null, engine: null, port: 0, pid: 0, ctx: 0, parallel: 1, vision: false, startedAt: 0, readyAt: 0, error: '', speculative: '', options: null, fallbacks: [], engineNote: null, gpuBusy: null, cardNow: null, cards: [], card: '' });
 
 // The plan's numbers are kept; its words are made per request, in the language of the page that asks.
 function publicState(r) {
@@ -165,7 +165,7 @@ async function chooseEngine(model) {
   const want = backendForCard(card, asked);
   // A downloaded build of the chosen type first, then the newest one, but only builds that know the model.
   const order = [...new Set([...list.filter((e) => e.source === 'downloaded' && e.backend === want), ...list])];
-  const knows = order.filter((e) => engineKnowsArch(e.path, model?.arch));
+  const knows = order.filter((e) => engineKnowsArch(e.path, model?.arch) && engineNewEnough(e, model));
   if (!knows.length) return { ...order[0], tooOld: true };
   const forCard = await pickForCard(knows, card, listEngineDevices);
   const picked = forCard || (await pickSeeingEngine(knows, hw, want, listEngineDevices));
@@ -323,6 +323,18 @@ export async function cardUse(bin, hw, r, devicesNow = queryEngineDevices, card 
   return { used: total - free, free, total };
 }
 
+/**
+ * Keeps a reading of the card, taken once the model has worked (cardroom.mjs), with the loaded model: its state says
+ * how full the card really is. room: { used, free, total, tight, tokens }.
+ */
+export function keepCard(id, room) {
+  const r = runs.get(id);
+  if (!r || r.cancelled || r.state.status !== 'ready') return;
+  const was = r.state.cardNow;
+  r.state.cardNow = room;
+  if (room.tight && !was?.tight) log(`The graphics card is nearly full with this model working: ${gbText(room.used)} of ${gbText(room.total)} is taken. A card this full reads long requests slower. In the model's settings lower the context, choose INT4 context memory or put pictures on the processor, then load the model again.`, 'hearth', r);
+}
+
 // What other programs held on the card when a model was last loaded: the model's settings count it too.
 let othersHold = 0;
 export const othersOnCard = () => othersHold;
@@ -373,7 +385,8 @@ async function launch(r) {
   const opts = { ...base, draftBytes: spec.draftBytes };
   const plan = planModel(hw, model, opts);
   r.planInput = { hw, model, opts };
-  if (engine.tooOld) log(`Note: no engine here lists the "${model.arch}" architecture. If loading fails, update the engine in Models.`, 'hearth', r);
+  if (engine.tooOld && engineBuildFor(model)) log(`Note: this model needs engine build ${engineBuildFor(model)} or newer, and the engines here are older. If loading fails, update the engine in Models.`, 'hearth', r);
+  else if (engine.tooOld) log(`Note: no engine here lists the "${model.arch}" architecture. If loading fails, update the engine in Models.`, 'hearth', r);
   if (plan.mode === 'split' || plan.mode === 'ssd-experts') log(`Big model mode: ${plan.detail}`, 'hearth', r);
   const help = await engineHelp(engine.path);
   const args = ['-m', model.path, '--host', '127.0.0.1', '--port', String(port), '-c', String(o.ctx), '-np', String(s.parallel), '--jinja', '--metrics', '--no-webui', '--alias', modelAlias(model)];
@@ -519,13 +532,21 @@ export function explainEngineError(msg) {
   return m;
 }
 
+/** What an engine too old for a model says when it stops, in plain words; '' when the lines say nothing of the kind. */
+export function explainLoadFailure(tail) {
+  const m = String(tail || '');
+  if ((/unknown model architecture|unsupported model|failed to load model/i.test(m) && /architecture/i.test(m)) || /unknown pre-tokenizer type/i.test(m))
+    return t('This engine is too old for this model. Download the latest engine in Models → Engine.');
+  return '';
+}
+
 // Turn the last log lines of one engine into a sentence a person can act on.
 function explainCrash(r) {
   const mine = logs.filter((l) => l.src === r.model.id);
   const tail = mine.slice(-40).map((l) => l.text).join('\n');
   if (/failed to load draft model/i.test(tail)) return t('The draft model could not be loaded with this engine. In the model’s settings, set Drafting to “Guesses from the text” or update the engine.');
-  if (/unknown model architecture|unsupported model|failed to load model/i.test(tail) && /architecture/i.test(tail))
-    return t('This engine is too old for this model. Download the latest engine in Models → Engine.');
+  const old = explainLoadFailure(tail);
+  if (old) return old;
   if (/out of memory|failed to allocate|ErrorOutOfDeviceMemory|insufficient memory|cudaMalloc failed/i.test(tail))
     return t('Not enough memory for this model. Pick a smaller size or a shorter context in Settings.');
   if (/address already in use|bind/i.test(tail)) return t('The engine could not open its port. Try again.');

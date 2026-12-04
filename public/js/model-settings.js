@@ -18,9 +18,11 @@ export function ModelSettingsDialog({ model, onClose }) {
   const [plan, setPlan] = useState(null);
   const [uses, setUses] = useState('');
   const [why, setWhy] = useState({ skipped: '', held: 0 }); // why a draft helper is not used, when it is not
+  const [card, setCard] = useState(null); // how full the graphics card really is with this model working, once read
   const drafting = (o) => {
     setUses(o?.draftingUses || '');
     setWhy({ skipped: o?.draftingSkipped || '', held: o?.othersHold || 0 });
+    setCard(o?.card || null);
   };
   const [presets, setPresets] = useState([]);
   const [busy, setBusy] = useState('');
@@ -93,6 +95,8 @@ export function ModelSettingsDialog({ model, onClose }) {
       setTest(r);
       setTests((x) => ({ ...x, [r.engine || 'llama']: r }));
       refreshStatus();
+      // The model has worked: what Hearth now knows about its graphics card (nearly full, room for a helper).
+      api(`/api/models/${model.id}/plan`, { method: 'POST', body: latest.current || v }).then((p) => { setPlan(p.plan); drafting(p.options); }).catch(() => {});
     } catch (err) {
       toastError(err);
     }
@@ -188,6 +192,7 @@ export function ModelSettingsDialog({ model, onClose }) {
         </div>
         <${FitBadge} fit=${plan} />
       </div>`}
+      ${!useColibri && card?.tight && html`<div class="notice warn" style="margin-top:10px"><${Icon} name="alert" /><div><b>${t('The graphics card is nearly full: {used} of {total} is taken with this model working.', { used: fmtMem(card.used), total: fmtMem(card.total) })}</b> ${t('A card this full reads long requests slower. In the model’s settings lower the context, choose INT4 context memory or put pictures on the processor, then load the model again.')}</div></div>`}
 
       ${colibri?.supported && colibri?.available && html`<div class="ms-row ms-engine">
         <div class="grow" style="min-width:0">
@@ -211,7 +216,7 @@ export function ModelSettingsDialog({ model, onClose }) {
             ${ctxChoices(v.ctx, maxCtx).map((c) => html`<option value=${c}>${t('{n}K tokens', { n: Math.round(c / 1024) })}</option>`)}
           </select>
         <//>
-        ${!useColibri && html`<${Field} label=${t('Drafting')} hint=${g.speculative === 'off' ? t('Turned off for all models in Settings.') : `${drafted ? t('Uses the draft model {name} ({size}): it guesses the next words, the model checks them. Same answers, faster.', { name: draft?.name || '', size: fmtBytes(draft?.size || 0) }) : uses === 'own' ? t('Uses the model’s own draft layer: it guesses the next few words, the model checks them. Same answers, faster, and nothing to download.') : uses === 'ngram' ? t('Uses guesses from the text itself: much faster for code and edits, the same for new text.') : t('No guessing: every word is worked out one by one.')}${why.skipped === 'reading' ? ` ${t('The draft model and the model’s own draft layer are not switched on by themselves on this computer: outside Apple computers they can make writing faster but reading a long request much slower. For plain chatting, choose one here yourself and compare with the speed test.')}` : why.skipped === 'others' ? ` ${t('Other programs held {size} of the graphics card when the model was last loaded, so what you chose here does not fit beside the model and guesses from the text are used instead. Close those programs or lower the context, then load the model again.', { size: fmtBytes(why.held) })}` : `${v.drafting === 'auto' && draft && !drafted && uses !== 'off' ? ` ${t('The draft model is skipped: it would push the model out of graphics memory and slow it down.')}` : ''}${v.drafting === 'auto' && own && uses === 'ngram' ? ` ${t('The model’s own draft layer is skipped: there is no room for it in graphics memory.')}` : ''}`}`}>
+        ${!useColibri && html`<${Field} label=${t('Drafting')} hint=${g.speculative === 'off' ? t('Turned off for all models in Settings.') : `${drafted ? t('Uses the draft model {name} ({size}): it guesses the next words, the model checks them. Same answers, faster.', { name: draft?.name || '', size: fmtBytes(draft?.size || 0) }) : uses === 'own' ? t('Uses the model’s own draft layer: it guesses the next few words, the model checks them. Same answers, faster, and nothing to download.') : uses === 'ngram' ? t('Uses guesses from the text itself: much faster for code and edits, the same for new text.') : t('No guessing: every word is worked out one by one.')}${why.skipped === 'card' ? ` ${t('On a computer with a separate graphics card the draft model and the model’s own draft layer are not switched on by themselves: Hearth cannot tell in advance whether the card has room for them, and a nearly full card reads long requests slower. Choose one here yourself, load the model and check with the speed test.')}${!card ? '' : card.draftFits ? ` ${t('With this model working, {free} of the card is free: enough for the draft model.', { free: fmtMem(card.free) })}` : card.ownFits ? ` ${t('With this model working, {free} of the card is free: enough for the model’s own draft layer.', { free: fmtMem(card.free) })}` : ` ${t('With this model working, only {free} of the card is free: too little to add one.', { free: fmtMem(card.free) })}`}` : why.skipped === 'others' ? ` ${t('Other programs held {size} of the graphics card when the model was last loaded, so what you chose here does not fit beside the model and guesses from the text are used instead. Close those programs or lower the context, then load the model again.', { size: fmtBytes(why.held) })}` : `${v.drafting === 'auto' && draft && !drafted && uses !== 'off' ? ` ${t('The draft model is skipped: it would push the model out of graphics memory and slow it down.')}` : ''}${v.drafting === 'auto' && own && uses === 'ngram' ? ` ${t('The model’s own draft layer is skipped: there is no room for it in graphics memory.')}` : ''}`}`}>
           <select class="select" value=${v.drafting} onChange=${(e) => change({ drafting: e.target.value })}>
             <option value="auto">${t('Automatic (recommended)')}</option>
             <option value="draft" disabled=${!draft}>${t('Draft model')}</option>

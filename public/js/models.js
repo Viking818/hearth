@@ -2,7 +2,7 @@
 import { html, useState, useEffect, useRef } from '../vendor/preact-htm.js';
 import { Icon } from './icons.js';
 import { t, tn, locale } from './i18n.js';
-import { useStore, api, toast, toastError, refreshModels, refreshDownloads, refreshStatus, refreshUpdates, loadModel, stopModel, makePrimary, fmtBytes, fmtDuration, modelLabel, getState, set, go } from './store.js';
+import { useStore, api, toast, toastError, refreshModels, refreshDownloads, refreshStatus, refreshUpdates, loadModel, stopModel, makePrimary, fmtBytes, fmtMem, fmtDuration, modelLabel, getState, set, go } from './store.js';
 import { computerCards, cardChangedSinceLoad } from './cards-view.js';
 import { openModelSettings } from './model-settings.js';
 import { Popover, confirmDialog, FitBadge, PageHead } from './ui.js';
@@ -109,6 +109,7 @@ function LoadedRun({ e, many }) {
     </div>
     ${(e.plan?.mode === 'split' || e.plan?.mode === 'ssd-experts') && html`<div class="notice accent"><${Icon} name="hard-drive" /><div><b>${t('Big model mode.')}</b> ${e.plan.detail}. ${t('The first answers are slower while the computer reads the busy experts from the SSD; it speeds up as they settle in memory.')}</div></div>`}
     ${e.gpuBusy && html`<div class="notice"><${Icon} name="alert" /><div><b>${t('Another program is using {used} of the graphics card’s memory.', { used: fmtBytes(e.gpuBusy.used) })}</b> ${t('This model got only {free} of {total}, so it runs slower. Close the other program (Strata, a game, or a second Hearth window) and load the model again.', { free: fmtBytes(e.gpuBusy.free), total: fmtBytes(e.gpuBusy.total) })}</div></div>`}
+    ${e.cardNow?.tight && html`<div class="notice warn"><${Icon} name="alert" /><div><b>${t('The graphics card is nearly full: {used} of {total} is taken with this model working.', { used: fmtMem(e.cardNow.used), total: fmtMem(e.cardNow.total) })}</b> ${t('A card this full reads long requests slower. In the model’s settings lower the context, choose INT4 context memory or put pictures on the processor, then load the model again.')}</div></div>`}
     ${e.engineNote?.reason === 'cpu-part' && html`<div class="notice accent"><${Icon} name="info" /><div>${t('Part of this model runs on the processor, where AMD’s ROCm build is slow, so it runs with {other}. Models that fit fully on the graphics card use AMD ROCm.', { other: ENGINE_LABELS[e.engineNote.used] || e.engineNote.used })}</div></div>`}
     ${e.engineNote?.reason === 'card' && html`<div class="notice accent"><${Icon} name="info" /><div>${t('{type} cannot use the graphics card you chose ({card}), so this model runs with {other}.', { type: ENGINE_LABELS[e.engineNote.skipped] || e.engineNote.skipped, card: e.engineNote.card, other: ENGINE_LABELS[e.engineNote.used] || e.engineNote.used })}</div></div>`}
     ${e.engineNote?.reason === 'card-unseen' && html`<div class="notice"><${Icon} name="alert" /><div>${t('No engine downloaded here can use the graphics card you chose ({card}), so the engine picked the card itself. Download the engine offered under Engine above, then load the model again.', { card: e.engineNote.card })}</div></div>`}
@@ -296,6 +297,7 @@ function CatalogCard({ entry, onDownload, downloading }) {
       ${entry.tags.includes('uncensored') && html`<span class="badge warn" title=${t('The built-in refusals were taken out of this model.')}><${Icon} name="alert" /> ${t('Uncensored')}</span>`}
     </div>
     <p>${entry.about}</p>
+    ${entry.needsEngine > 0 && html`<div class="notice warn" style="padding:10px 12px;font-size:13px"><${Icon} name="alert" /><div>${t('This model needs engine llama.cpp b{build} or newer: update the engine in Models → Engine before loading it.', { build: entry.needsEngine })}</div></div>`}
     ${entry.error
       ? html`<div class="muted" style="font-size:13px">${t('Could not reach Hugging Face: {err}', { err: entry.error })}</div>`
       : html`<select class="select" value=${quant} onChange=${(e) => setQuant(e.target.value)}>

@@ -23,6 +23,8 @@ export const CATALOG = [
   { repo: 'bartowski/orcarouter_Qwen3.8-27B-Uncensored-GGUF', group: 'medium', name: 'Qwen3.8 27B Uncensored', maker: 'Qwen · orcarouter', params: '27B', tags: ['vision', 'code', 'uncensored'], about: 'Qwen3.8 27B with its built-in refusals taken out. It answers what the ordinary model declines, so what you ask it is up to you.' },
   { repo: 'unsloth/gemma-4-31B-it-GGUF', group: 'medium', name: 'Gemma 4 31B', maker: 'Google', params: '31B', tags: ['vision'], about: 'Google’s largest Gemma 4. Excellent writing and image understanding.' },
   { repo: 'unsloth/Qwen3.6-35B-A3B-GGUF', group: 'medium', name: 'Qwen3.6 35B A3B', maker: 'Qwen', params: '35B (3B active)', tags: ['vision', 'moe', 'code', 'fast'], about: 'Fast mixture-of-experts model, great with coding tools like Claude Code.' },
+  // engine: the first llama.cpp build that reads the model (its tokenizer type "qwen4" came with b12969).
+  { repo: 'unsloth/Qwen4-35B-A3B-GGUF', group: 'medium', name: 'Qwen4 35B A3B', maker: 'Qwen', params: '35B (3B active)', tags: ['vision', 'moe', 'code', 'fast'], engine: 12969, about: 'Qwen’s newest open model, made for long agent work and coding; reads images. Its 11.5 GB lookup table is read from the SSD, and it carries its own draft layer for faster writing.' },
   { repo: 'ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF', group: 'big', name: 'Qwen3.8 Flash Next', maker: 'Qwen · ISTA-DASLab', params: '~180B MoE (10 of 512 experts)', tags: ['vision', 'moe', 'code', 'big'], prefer: ['IQ3_S', 'IQ3_XXS', 'Q2_0'], about: 'The big model Strata is built for. Its 29 GB lookup table and spare experts are read from the SSD, so it runs on a 48 GB Mac.' },
   { repo: 'unsloth/Qwen3.8-Flash-Next-GGUF', group: 'big', name: 'Qwen3.8 Flash Next (Unsloth)', maker: 'Qwen · Unsloth', params: '~180B MoE (10 of 512 experts)', tags: ['vision', 'moe', 'code', 'big'], prefer: ['UD-IQ1_M', 'UD-IQ1_S'], about: 'Unsloth’s sizes of the same big model. Larger files than the GSQ-RCO ones above.' },
   // Uncensored ("abliterated") editions of the same big model: the same files with the refusal direction removed,
@@ -134,6 +136,17 @@ function estimateLayouts(quants, moe) {
   }
 }
 
+/**
+ * The engine build a catalog model needs, when every engine on this computer is older (engines: listEngines());
+ * 0 when one of them can run it, when there is no engine yet, or when the builds do not say their number.
+ */
+export function needsEngine(entry, engines = []) {
+  if (!entry?.engine) return 0;
+  const builds = engines.map((e) => e.build || 0);
+  if (!builds.length || builds.some((b) => !b || b >= entry.engine)) return 0;
+  return entry.engine;
+}
+
 // A plain-words verdict for one size of a model on this computer (the same plan the engine will use).
 export function fitFor(hw, size, { ctx = 32768, moe = false, mmproj = 0, layout } = {}) {
   return planModel(hw, { size, moe, mmprojSize: mmproj, layout }, { ctx, vision: Boolean(mmproj) });
@@ -160,7 +173,7 @@ function suggest(entry, quants) {
   return order.find((n) => by.get(n).fit.level !== 'no') || order[0] || quants[0]?.quant || '';
 }
 
-export async function catalogFor(hw, installed = []) {
+export async function catalogFor(hw, installed = [], engines = []) {
   const ctx = getSettings().contextSize;
   const results = await Promise.all(
     CATALOG.map(async (entry) => {
@@ -172,7 +185,7 @@ export async function catalogFor(hw, installed = []) {
         const choices = quants
           .filter((q) => !/^(BF16|F32)$/.test(q.quant) && q.size > 0.3e9)
           .map(({ layout, fileSizes, ...q }) => ({ ...q, fit: fitFor(hw, q.size, { ...opts, layout }), installed: installed.some((m) => m.repo === entry.repo && m.quant === q.quant) }));
-        return { ...entry, about: t(entry.about), params: t(entry.params), choices, mmproj, suggested: suggest(entry, choices) };
+        return { ...entry, about: t(entry.about), params: t(entry.params), choices, mmproj, suggested: suggest(entry, choices), needsEngine: needsEngine(entry, engines) };
       } catch (err) {
         return { ...entry, about: t(entry.about), params: t(entry.params), choices: [], error: String(err.message || err) };
       }

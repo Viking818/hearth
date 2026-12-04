@@ -18,6 +18,7 @@ import { startEngine, stopEngine, engineState, engineLogs, cleanupOrphan, killEn
 import { getModelSettings, setModelSettings, effectiveOptions, listPresets, savePreset, deletePreset, MODEL_DEFAULTS } from './model-settings.mjs';
 import { speedTest } from './speedtest.mjs';
 import { draftingOn, OWN_DRAFT_BYTES } from './speed.mjs';
+import { measuredFor, helperFits } from './cardroom.mjs';
 import { monitorSnapshot, busyRequests } from './monitor.mjs';
 import { handleApi } from './api.mjs';
 import { listChats, searchChats, getChat, saveChat, deleteChat, flagChat } from './chats.mjs';
@@ -215,7 +216,13 @@ function planFor(hw, model, settings) {
   const base = { ctx: o.ctx, vision: o.vision, kv: o.kv, visionCpu: o.visionCpu, margin: o.margin, lowRam: o.lowRam };
   const held = othersOnCard();
   const d = draftingOn(hw, model, base, o, held);
-  return { plan: planModel(hw, model, { ...base, draftBytes: d.bytes }), options: { ...o, draftingUses: d.choice, draftingSkipped: d.skipped, othersHold: held } };
+  // How full the card really is with this model working, when it is loaded with these very settings (cardroom.mjs),
+  // and which helper would still fit beside it.
+  const loaded = engineState().loaded;
+  const now = measuredFor(loaded, model, o);
+  const ran = loaded.find((x) => x.model?.id === model.id)?.speculative || '';
+  const card = now ? { used: now.used, free: now.free, total: now.total, tight: now.tight, ownFits: Boolean(o.ownDraft) && helperFits(now, ran, 'own', OWN_DRAFT_BYTES), draftFits: Boolean(o.draft) && helperFits(now, ran, o.draft.type || 'mtp', o.draft.size) } : null;
+  return { plan: planModel(hw, model, { ...base, draftBytes: d.bytes }), options: { ...o, draftingUses: d.choice, draftingSkipped: d.skipped, othersHold: held, card } };
 }
 
 async function localModelsWithFit() {
@@ -470,7 +477,7 @@ async function handleAppApi(req, res, url) {
   if (m === 'GET' && p === '/api/catalog') {
     await devicesReady;
     const hw = await detectHardware();
-    return sendJson(res, 200, { catalog: await catalogFor(hw, listLocalModels()) });
+    return sendJson(res, 200, { catalog: await catalogFor(hw, listLocalModels(), await listEngines()) });
   }
   if (m === 'GET' && p === '/api/hf/search') return sendJson(res, 200, { results: await searchHf(url.searchParams.get('q') || '') });
   if (m === 'GET' && p === '/api/hf/repo') return sendJson(res, 200, await repoChoices(url.searchParams.get('repo') || '', await detectHardware()));

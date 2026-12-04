@@ -606,6 +606,10 @@ export default {
   'One of the strongest models that fits on one computer. Coding, writing, images.': 'Одна из сильнейших моделей, которые помещаются на один компьютер. Код, тексты, картинки.',
   'Google’s largest Gemma 4. Excellent writing and image understanding.': 'Самая большая Gemma 4 от Google. Отлично пишет и понимает картинки.',
   'Fast mixture-of-experts model, great with coding tools like Claude Code.': 'Быстрая модель-«смесь экспертов», отлично работает с инструментами для кода вроде Claude Code.',
+  'Qwen’s newest open model, made for long agent work and coding; reads images. Its 11.5 GB lookup table is read from the SSD, and it carries its own draft layer for faster writing.':
+    'Новейшая открытая модель Qwen для долгой работы агентов и программирования; понимает изображения. Её таблица поиска на 11,5 ГБ читается с SSD, а собственный слой-черновик ускоряет письмо.',
+  'This model needs engine llama.cpp b{build} or newer: update the engine in Models → Engine before loading it.':
+    'Этой модели нужен движок llama.cpp b{build} или новее: обновите движок в разделе «Модели» → «Движок», прежде чем её загружать.',
   '35B (3B active)': '35B (3B активных)',
   'The big model Strata is built for. Its 29 GB lookup table and spare experts are read from the SSD, so it runs on a 48 GB Mac.':
     'Та самая большая модель, под которую сделана Strata. Её таблица на 29 ГБ и лишние эксперты читаются с SSD, поэтому она работает на Mac с 48 ГБ.',
@@ -965,8 +969,18 @@ export default {
   'Uses the model’s own draft layer: it guesses the next few words, the model checks them. Same answers, faster, and nothing to download.':
     'Работает собственный слой-черновик модели: он угадывает несколько следующих слов, модель их проверяет. Ответы те же, но быстрее, и скачивать ничего не нужно.',
   'The model’s own draft layer is skipped: there is no room for it in graphics memory.': 'Собственный слой-черновик не используется: для него нет места в видеопамяти.',
-  'The draft model and the model’s own draft layer are not switched on by themselves on this computer: outside Apple computers they can make writing faster but reading a long request much slower. For plain chatting, choose one here yourself and compare with the speed test.':
-    'На этом компьютере модель-черновик и собственный слой-черновик сами не включаются: вне компьютеров Apple с ними ответ может писаться быстрее, а длинный запрос читаться намного медленнее. Для обычного чата выберите один из них здесь сами и сравните проверкой скорости.',
+  'On a computer with a separate graphics card the draft model and the model’s own draft layer are not switched on by themselves: Hearth cannot tell in advance whether the card has room for them, and a nearly full card reads long requests slower. Choose one here yourself, load the model and check with the speed test.':
+    'На компьютере с отдельной видеокартой модель-черновик и собственный слой-черновик сами не включаются: Hearth не может заранее определить, хватит ли им места на видеокарте, а почти заполненная видеокарта медленнее читает длинные запросы. Выберите один из них здесь сами, загрузите модель и проверьте скорость.',
+  'With this model working, {free} of the card is free: enough for the model’s own draft layer.':
+    'При работе этой модели на видеокарте свободно {free}: собственному слою-черновику этого хватит.',
+  'With this model working, {free} of the card is free: enough for the draft model.':
+    'При работе этой модели на видеокарте свободно {free}: модели-черновику этого хватит.',
+  'With this model working, only {free} of the card is free: too little to add one.':
+    'При работе этой модели на видеокарте свободно только {free}: для них этого мало.',
+  'The graphics card is nearly full: {used} of {total} is taken with this model working.':
+    'Видеокарта почти заполнена: при работе этой модели занято {used} из {total}.',
+  'A card this full reads long requests slower. In the model’s settings lower the context, choose INT4 context memory or put pictures on the processor, then load the model again.':
+    'Такая заполненная видеокарта медленнее читает длинные запросы. В настройках модели уменьшите контекст, выберите память контекста INT4 или перенесите чтение картинок на процессор, затем загрузите модель заново.',
   'Other programs held {size} of the graphics card when the model was last loaded, so what you chose here does not fit beside the model and guesses from the text are used instead. Close those programs or lower the context, then load the model again.':
     'Когда модель загружалась в последний раз, другие программы занимали {size} видеопамяти, поэтому выбранное здесь не помещается рядом с моделью, и вместо него работают догадки по тексту. Закройте эти программы или уменьшите контекст, затем загрузите модель заново.',
   'This model already guesses with its own draft layer. A draft model made for it can be downloaded ({size}): code, tables and step-by-step explanations come faster still with it, plain text in Russian comes slower. You can switch between the two here.':

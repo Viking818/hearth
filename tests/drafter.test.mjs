@@ -327,14 +327,14 @@ const DRAFT = { type: 'dflash2', path: '/x/d.gguf', size: 1143006816 };
 const fitsAll = () => true;
 const fitsNone = () => false;
 
-test('"automatic" switches a helper on by itself only where that was measured to help', () => {
+test('"automatic" switches a helper on by itself only where Hearth can tell there is room for it', () => {
   const o = { drafting: 'auto', draft: DRAFT, ownDraft: true };
   assert.equal(draftingFor(o, fitsAll).choice, 'dflash2', 'an Apple computer, as before');
   const pc = draftingFor(o, fitsAll, { helpersInAuto: false });
-  assert.deepEqual([pc.choice, pc.skipped, pc.bytes], ['ngram', 'reading', 0]);
-  assert.equal(draftingFor({ ...o, draft: null }, fitsAll, { helpersInAuto: false }).skipped, 'reading', 'the own layer alone too');
+  assert.deepEqual([pc.choice, pc.skipped, pc.bytes], ['ngram', 'card', 0]);
+  assert.equal(draftingFor({ ...o, draft: null }, fitsAll, { helpersInAuto: false }).skipped, 'card', 'the own layer alone too');
   assert.equal(draftingFor({ drafting: 'auto', draft: null, ownDraft: false }, fitsAll, { helpersInAuto: false }).skipped, '', 'nothing to skip');
-  // Chosen by name it is still used there: good for chatting.
+  // Chosen by name it is used there.
   assert.equal(draftingFor({ ...o, drafting: 'own' }, fitsAll, { helpersInAuto: false }).choice, 'own');
   assert.equal(draftingFor({ ...o, drafting: 'draft' }, fitsAll, { helpersInAuto: false }).choice, 'dflash2');
   // No room on a Mac: skipped for lack of room, as before.
@@ -369,7 +369,7 @@ test('with the real memory plan: a 24 GB card with 2.5 GB held by other programs
   assert.deepEqual([held.choice, held.skipped], ['ngram', 'others']);
   assert.deepEqual([draftingOn(pc, BIG, base, { ...byName, drafting: 'own' }, 2.5 * GiB).choice], ['ngram']);
   const auto = draftingOn(pc, BIG, base, { ...byName, drafting: 'auto' }, 0);
-  assert.deepEqual([auto.choice, auto.skipped], ['ngram', 'reading']);
+  assert.deepEqual([auto.choice, auto.skipped], ['ngram', 'card']);
   // A small context leaves room even with the other programs.
   assert.equal(draftingOn(pc, BIG, { ...base, ctx: 16384, kv: 'f16' }, { ...byName, drafting: 'own' }, 2.5 * GiB).choice, 'own');
   // An Apple computer: automatic uses the helper, as before.

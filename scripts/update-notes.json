@@ -1,4 +1,16 @@
 {
+  "0.2.42": {
+    "en": [
+      "Qwen4 35B A3B is in Get models: Qwen's newest open model for long agent work and coding, which also reads images. It needs engine llama.cpp b12969 or newer: Hearth says so on the model's card, passes over older engines when loading, and explains a failed load. Update the engine in Models → Engine first.",
+      "On a computer with a separate graphics card Hearth now reads how full the card really is once a model has worked. When the card is nearly full, Models and the model's settings say so and how to make room; the settings also say whether a draft helper has room.",
+      "A correction to 0.2.41: it said a model's own draft layer makes reading a long request 3 to 4 times slower on a separate card. The layer was not the cause: the card was nearly full (22.9 of 23.9 GB taken), and a card that full reads slowly with any drafting. With room left, the own layer read as fast as before and wrote 1.5 to 2 times faster. Automatic drafting still switches no helper on by itself on a separate card: it is your choice in the model's settings."
+    ],
+    "ru": [
+      "В «Скачать модели» появилась Qwen4 35B A3B: новейшая открытая модель Qwen для долгой работы агентов и программирования, читает картинки. Ей нужен движок llama.cpp b12969 или новее: Hearth пишет об этом на карточке модели, при загрузке пропускает более старые движки и объясняет, почему модель не загрузилась. Сначала обновите движок в «Модели» → «Движок».",
+      "На компьютере с отдельной видеокартой Hearth теперь сам измеряет, насколько видеокарта заполнена на самом деле, когда модель уже поработала. Если карта почти полная, об этом сказано в «Моделях» и в настройках модели, вместе с тем, как освободить место; там же написано, хватит ли места помощнику-черновику.",
+      "Поправка к 0.2.41: там было сказано, что собственный слой-черновик модели замедляет чтение длинного запроса в 3–4 раза на отдельной видеокарте. Причина была не в слое: видеокарта была почти полной (занято 22,9 из 23,9 ГБ), а такая карта читает медленно с любыми черновиками. Когда место есть, с собственным слоем модель читала так же быстро, а писала в 1,5–2 раза быстрее. Автоматический режим на отдельной видеокарте по-прежнему сам помощника не включает: это ваш выбор в настройках модели."
+    ]
+  },
   "0.2.41": {
     "en": [
       "On a computer with a separate graphics card, automatic drafting now keeps to guesses from the text; a draft model or a model's own draft layer is used there only when you choose it by name in the model's settings. Measured on a Radeon RX 7900 XTX with the AMD ROCm engine, the own layer made writing 1.6 times faster and reading a long request 3 to 4 times slower: good for chatting, a loss for agents that read much and write little. Apple computers work as before.",

@@ -3,6 +3,7 @@
 import { startEngine, resolveEngine, modelAlias, engineState, loadedWithSettings, explainEngineError } from './engine.mjs';
 import { recordSpeedTest, getModelSettings } from './model-settings.mjs';
 import { beginRequest, finishRequest } from './monitor.mjs';
+import { checkCard } from './cardroom.mjs';
 import { uid } from './util.mjs';
 import { t } from './i18n.mjs';
 
@@ -43,6 +44,9 @@ export async function speedTest(model) {
     throw new Error(t('The model was reloaded or stopped during the test. Run the test again.'));
   }
   finishRequest(req, { status: 'done', promptTokens: m.promptTokens, outputTokens: m.outputTokens, tokPerSec: m.write, promptPerSec: m.read });
+  // The model has just worked: wait a moment for the reading of its graphics card (cardroom.mjs), so the model's
+  // settings can say at once whether the card is nearly full.
+  await Promise.race([checkCard(m.promptTokens + m.outputTokens), new Promise((r) => setTimeout(r, 8000).unref?.())]);
   const { lastTest, tests, ...settings } = getModelSettings(model.id);
   const result = { at: Date.now(), engine: colibri ? 'colibri' : 'llama', read: m.read, write: m.write, promptTokens: m.promptTokens, outputTokens: m.outputTokens, loadMs: loadMs > 500 ? loadMs : 0, settings };
   recordSpeedTest(model.id, result);

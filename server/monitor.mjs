@@ -2,6 +2,7 @@
 import { engineState, engineUrl, engineHeaders } from './engine.mjs';
 import { detectHardware, liveStats } from './hardware.mjs';
 import { getSettings } from './settings.mjs';
+import { checkCard } from './cardroom.mjs';
 
 const HISTORY = 90; // seconds of sparkline
 // gpu, gpuMem: the card the Monitor shows first; cards: every card by its id, { util: [], mem: [] }.
@@ -132,6 +133,8 @@ export function finishRequest(r, result = {}) {
   if (r.status === 'running') r.status = 'done';
   totals.promptTokens += r.promptTokens || 0;
   totals.outputTokens += r.outputTokens || 0;
+  // The model has worked: how full its graphics card really is can be read now (not awaited: the answer is out).
+  if (r.status === 'done') checkCard((r.promptTokens || 0) + (r.outputTokens || 0)).catch(() => {});
 }
 
 // Answers the model is giving now (chats, apps, bots, batches): the computer shouldn't fall asleep in the middle of one.

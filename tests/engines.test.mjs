@@ -156,3 +156,26 @@ test('another program holding the graphics card is noticed before loading', asyn
   assert.equal(await gpuTakenByOthers('llama-server', { unified: true, gpus: [{ vram: 48 * GiB }] }, {}, list(1)), null, 'not on a Mac');
   assert.equal(await gpuTakenByOthers('llama-server', pc, {}, async () => null), null, 'no answer, no warning');
 });
+
+// Qwen4-35B-A3B calls its architecture "qwen4exp", like Qwen3.8-Flash-Next, so an older engine looks as if it knew the
+// model; but its tokenizer type "qwen4" came with llama.cpp b12969, and older builds stop with "unknown pre-tokenizer".
+test('an engine older than the build a model needs is passed over', async () => {
+  const { engineNewEnough, engineBuildFor } = await import('../server/engine-install.mjs');
+  const qwen4 = { arch: 'qwen4exp', tokenizerPre: 'qwen4' };
+  assert.equal(engineBuildFor(qwen4), 12969);
+  assert.equal(engineNewEnough({ build: 12939 }, qwen4), false);
+  assert.equal(engineNewEnough({ build: 12969 }, qwen4), true);
+  assert.equal(engineNewEnough({ build: 12973 }, qwen4), true);
+  assert.equal(engineNewEnough({ build: 0 }, qwen4), true, 'a build that does not say its number is tried');
+  assert.equal(engineNewEnough({ build: 12939 }, { arch: 'qwen4exp', tokenizerPre: 'qwen35' }), true, 'Flash Next runs on it as before');
+  assert.equal(engineNewEnough({ build: 9000 }, { arch: 'gemma4' }), true);
+  assert.equal(engineBuildFor(null), 0);
+});
+
+test('the reason an old engine gives for not reading a new model is told as "too old"', async () => {
+  const { explainLoadFailure } = await import('../server/engine.mjs');
+  const old = explainLoadFailure("llama_model_load: error loading model: error loading model vocabulary: unknown pre-tokenizer type: 'qwen4'\nllama_model_load_from_file_impl: failed to load model");
+  assert.match(old, /too old/);
+  assert.match(explainLoadFailure('error loading model: unknown model architecture: \'qwen9\''), /too old/);
+  assert.equal(explainLoadFailure('main: server is listening'), '');
+});

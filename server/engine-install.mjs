@@ -141,6 +141,17 @@ export function engineKnowsArch(bin, arch) {
   return ok;
 }
 
+// Models an older engine cannot read although it lists their architecture: the first build that can, by the model's
+// tokenizer type. Qwen4-35B-A3B calls itself "qwen4exp" like Qwen3.8-Flash-Next, but its tokenizer type "qwen4" came
+// with b12969 (ggml-org/llama.cpp#33626): an older build stops with "unknown pre-tokenizer type".
+const BUILD_FOR_TOKENIZER = { qwen4: 12969 };
+export const engineBuildFor = (model) => BUILD_FOR_TOKENIZER[model?.tokenizerPre] || 0;
+/** Whether an engine ({ build }) is new enough for a model. A build that does not say its number is tried. */
+export function engineNewEnough(e, model) {
+  const need = engineBuildFor(model);
+  return !need || !e?.build || e.build >= need;
+}
+
 // Asset name patterns of the official builds, per system and backend.
 export function assetPatterns(hw, backend) {
   const arm = hw.arch === 'arm64';

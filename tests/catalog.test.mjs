@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 process.env.HEARTH_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'hearth-test-'));
-const { quantsOf, CATALOG } = await import('../server/catalog.mjs');
+const { quantsOf, CATALOG, needsEngine } = await import('../server/catalog.mjs');
 const { linkShared } = await import('../server/models.mjs');
 
 const GB = 1e9;
@@ -44,4 +44,48 @@ test('the shared file is linked in place once, without a copy', () => {
   assert.equal(fs.readFileSync(as, 'utf8'), 'engram');
   assert.equal(fs.statSync(as).ino, fs.statSync(from).ino); // one file, two names
   assert.equal(linkShared(from, as), 'there');
+});
+
+// Qwen4-35B-A3B (unsloth/Qwen4-35B-A3B-GGUF, December 2026): every size is a folder with two files, the second one
+// only the lookup table; the same table at other precisions sits in engram/ under a name that is not a model's.
+const qwen4 = [
+  { path: 'MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf', size: 2.01 * GB },
+  { path: 'UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf', size: 20.52 * GB },
+  { path: 'UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf', size: 11.52 * GB },
+  { path: 'UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf', size: 24.72 * GB },
+  { path: 'UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf', size: 11.52 * GB },
+  { path: 'UD-Q5_K_M/Qwen4-35B-A3B-UD-Q5_K_M-00001-of-00002.gguf', size: 27.02 * GB },
+  { path: 'UD-Q5_K_M/Qwen4-35B-A3B-UD-Q5_K_M-00002-of-00002.gguf', size: 15.36 * GB },
+  { path: 'engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file', size: 21.76 * GB },
+  { path: 'engram/README.md', size: 4000 },
+  { path: 'imatrix_unsloth.gguf_file', size: 0.39 * GB },
+  { path: 'mmproj-BF16.gguf', size: 0.9 * GB },
+  { path: 'mmproj-F16.gguf', size: 0.9 * GB },
+  { path: 'mmproj-F32.gguf', size: 1.79 * GB },
+];
+
+test('Qwen4 35B A3B is in the list, and each of its sizes is its two files', () => {
+  const entry = CATALOG.find((e) => e.repo === 'unsloth/Qwen4-35B-A3B-GGUF');
+  assert.ok(entry, 'in the Get models list');
+  assert.deepEqual([entry.group, entry.tags.includes('moe'), entry.tags.includes('vision')], ['medium', true, true]);
+  const { quants, mmproj, drafts } = quantsOf(qwen4);
+  assert.deepEqual(quants.map((q) => q.quant), ['UD-IQ4_XS', 'UD-Q4_K_XL', 'UD-Q5_K_M'], 'the spare tables and the draft file are not sizes');
+  const q4 = quants.find((q) => q.quant === 'UD-Q4_K_XL');
+  assert.deepEqual(q4.files, ['UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf', 'UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf']);
+  assert.equal(Math.round(q4.size / GB), 36);
+  assert.equal(q4.shared, undefined, 'its table is its own second file');
+  assert.equal(mmproj.path, 'mmproj-F16.gguf');
+  assert.deepEqual(drafts.map((d) => d.path), ['MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf']);
+});
+
+test('a model that needs a newer engine than the ones here says which build', () => {
+  const entry = CATALOG.find((e) => e.repo === 'unsloth/Qwen4-35B-A3B-GGUF');
+  assert.equal(entry.engine, 12969, 'the first llama.cpp build that reads its tokenizer type');
+  assert.equal(needsEngine(entry, [{ build: 12939 }]), 12969);
+  assert.equal(needsEngine(entry, [{ build: 12939 }, { build: 12966 }]), 12969);
+  assert.equal(needsEngine(entry, [{ build: 12969 }]), 0);
+  assert.equal(needsEngine(entry, [{ build: 12939, backend: 'rocm' }, { build: 12973, backend: 'vulkan' }]), 0, 'one of them can run it');
+  assert.equal(needsEngine(entry, []), 0, 'no engine at all: the page asks for one anyway');
+  assert.equal(needsEngine(entry, [{ build: 0 }]), 0, 'a build that does not say its number: not known, nothing said');
+  assert.equal(needsEngine({ repo: 'x' }, [{ build: 1 }]), 0, 'other models ask for nothing');
 });

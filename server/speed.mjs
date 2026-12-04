@@ -26,12 +26,15 @@
 // fits; a downloaded drafter, which is faster on predictable text only, goes first because it was fetched on purpose.
 // The engine does not load the own layer and a block drafter together.
 //
-// On a PC it went otherwise (Radeon RX 7900 XTX 24 GB, AMD's ROCm engine b12939, Qwen3.8-27B Q4 at 96K context,
-// Hearth's speed test, reading / writing tok/s): guesses from the text 810 / 37.7 · own layer 210-240 / 58-64 ·
-// DFlash 2 drafter 307 / 39.4. The own layer pays there only when the answer is longer than about a third of the new
-// text to read (chat yes, an agent reading tool results no). So "automatic" switches a helper on by itself only on
-// Apple computers, where reading did not slow down; elsewhere it is the user's choice.
-// And a helper must fit in what other programs leave free on the card: the drafter above, counted as fitting in
+// On a PC it first looked otherwise (Radeon RX 7900 XTX 24 GB, AMD's ROCm engine b12939, Qwen3.8-27B Q4 at 96K
+// context): with the own layer the model read 210-370 tok/s instead of 700-800. The layer was not the cause. The card
+// was nearly full (22.9 of 23.9 GB taken), and a card that full reads slowly with any kind of drafting. With room
+// left (22.5 GB or less taken: a 64K context, or 96K with 4-bit context memory) the own layer read 690-830 and wrote
+// 50-88 tok/s, against 33-40 with guesses from the text. The memory plan cannot tell 22.5 GB from 22.9 GB in
+// advance, so on a separate card "automatic" still switches no helper on by itself: it is the user's choice, and
+// Hearth reads the card once the model has worked (cardroom.mjs) and says when it is nearly full or has room for a
+// helper.
+// And a helper must fit in what other programs leave free on the card: a DFlash 2 drafter, counted as fitting in
 // 24 GB, sat beside 2.5 GB of other programs, and at a 73K-token conversation the model wrote 5 tok/s.
 import { run } from './util.mjs';
 import { planModel } from './plan.mjs';
@@ -74,10 +77,11 @@ const isHelper = (choice) => choice === 'own' || Boolean(DRAFT_KINDS[choice]);
 /**
  * The choice for one model with its options (model-settings.mjs: effectiveOptions). `fits(bytes)` says whether the
  * model still runs wholly on the GPU with that much more beside it, other programs' share of the card counted.
- *   helpersInAuto  "automatic" may switch a helper (a draft file, the own layer) on by itself (Apple computers)
+ *   helpersInAuto  "automatic" may switch a helper (a draft file, the own layer) on by itself (Apple computers: the
+ *                  plan knows the memory there; on a separate card it does not know it well enough)
  *   othersHold     graphics memory other programs hold on the card, as measured when a model was last loaded
  * Returns { choice, bytes, skipped }: skipped says why a helper that is there is not used:
- *   'reading'  automatic leaves it off on this kind of computer (writing gets faster, reading slower)
+ *   'card'     a separate graphics card: automatic leaves it to the user, who chooses it by name
  *   'room'     automatic found no room for it beside the model
  *   'others'   chosen by name, but with what other programs hold on the card the model would no longer fit
  */
@@ -86,7 +90,7 @@ export function draftingFor(o, fits, { helpersInAuto = true, othersHold = 0 } = 
   const auto = !byName && o.drafting !== 'ngram' && o.drafting !== 'off';
   const hasHelper = Boolean(o.draft || o.ownDraft);
   const out = (choice, skipped = '') => ({ choice, bytes: draftingBytes(choice, o.draft), skipped });
-  if (auto && !helpersInAuto) return out('ngram', hasHelper ? 'reading' : '');
+  if (auto && !helpersInAuto) return out('ngram', hasHelper ? 'card' : '');
   const draftFits = Boolean(o.draft) && fits(o.draft.size);
   const own = o.ownDraft ? { fits: fits(OWN_DRAFT_BYTES) } : null;
   const choice = draftingChoice(o.drafting, o.draft, draftFits, own);

@@ -113,11 +113,16 @@ The long version. For a quick look, see the [README](../README.md).
   pass; the answers stay the model's own. Some models carry such a helper inside their own file (Qwen3.8-27B): on an
   Apple computer "automatic" drafting uses that layer when it fits in memory beside the model (about 0.5 GB), with
   nothing to download. On a separate graphics card "automatic" keeps to guesses from the text and a helper is a choice
-  you make by name: measured on a Radeon RX 7900 XTX (AMD ROCm engine), the own layer made writing 1.6 times faster and
-  reading a long request 3 to 4 times slower, so it pays for chatting and loses for agents that read much and write
-  little. At every load Hearth also measures what other programs hold on the card, and a helper chosen by name that
-  no longer fits beside the model is left out (guesses from the text instead), with the reason shown in the model's
-  settings: an over-full card slows the whole model many times over. For Qwen3.8-27B (and its fine-tunes) the model's settings also offer to download the
+  you make by name, because there Hearth cannot tell in advance whether the card has room for it, and a nearly full
+  card reads long requests slower with or without a helper. Measured on a Radeon RX 7900 XTX (AMD ROCm engine,
+  Qwen3.8-27B Q4): with 22.9 of the card's 23.9 GB taken the model read 330 to 370 tokens a second with its own
+  layer; with 22.5 GB or less taken (a 64K context, or 96K with INT4 context memory) it read 690 to 830 and wrote 50
+  to 88, against 33 to 40 with guesses from the text. So once a model has worked, Hearth reads how full its card
+  really is: the Models page and the model's settings warn when the card is nearly full and say what to change, and
+  the settings say when there is room for a helper. At every load Hearth also measures what other programs hold on
+  the card, and a helper chosen by name that no longer fits beside the model is left out (guesses from the text
+  instead), with the reason shown in the model's settings: an over-full card slows the whole model many times over.
+  For Qwen3.8-27B (and its fine-tunes) the model's settings also offer to download the
   makers' DFlash 2 drafter (1.1 GB, checked against its published checksum): faster still for code, tables and
   step-by-step explanations, slower for plain text in Russian. A downloaded drafter is used first, from the next load
   on, when it fits; an engine too old for it (before build 12399) falls back to the own layer or to guesses from the
