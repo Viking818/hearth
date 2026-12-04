@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { ROOT, DIRS, APP_NAME, APP_VERSION, getSettings, updateSettings, publicSettings, newApiKey, modelsDir, PHONE_MAY_SET } from './settings.mjs';
-import { detectHardware, BACKEND_LABELS, backendChoices, readEngineDevices, knownEngineDevices, listEngineDevices, cardChanged, windowsGpuRaw } from './hardware.mjs';
+import { detectHardware, BACKEND_LABELS, runningLabel, backendChoices, readEngineDevices, knownEngineDevices, listEngineDevices, cardChanged, windowsGpuRaw } from './hardware.mjs';
 import { backendForCard, backendsForCard, sameCard } from './cards.mjs';
 import { listLocalModels, findLocalModel, SOURCE_LABELS, linkShared } from './models.mjs';
 import { catalogFor, searchHf, repoChoices, hfTree, quantsOf, modelFileDest } from './catalog.mjs';
@@ -154,6 +154,7 @@ async function status(local = true) {
     engine: engineState(),
     settings: publicSettings({ local }),
     hardware: { ...hw, backendLabel: BACKEND_LABELS[hw.backend] },
+    engineLabel: runningLabel(engineState(), hw), // the type of the engine that is running, for the line under the model
     urls: urls(),
     alias: engineState().model ? modelAlias(engineState().model) : getSettings().lastModel ? modelAlias(getSettings().lastModel) : '',
     bots: botsSummary(),
@@ -221,7 +222,7 @@ function planFor(hw, model, settings) {
   const loaded = engineState().loaded;
   const now = measuredFor(loaded, model, o);
   const ran = loaded.find((x) => x.model?.id === model.id)?.speculative || '';
-  const card = now ? { used: now.used, free: now.free, total: now.total, tight: now.tight, ownFits: Boolean(o.ownDraft) && helperFits(now, ran, 'own', OWN_DRAFT_BYTES), draftFits: Boolean(o.draft) && helperFits(now, ran, o.draft.type || 'mtp', o.draft.size) } : null;
+  const card = now ? { used: now.used, free: now.free, total: now.total, tight: now.tight, spills: Boolean(now.spills), ownFits: Boolean(o.ownDraft) && helperFits(now, ran, 'own', OWN_DRAFT_BYTES), draftFits: Boolean(o.draft) && helperFits(now, ran, o.draft.type || 'mtp', o.draft.size) } : null;
   return { plan: planModel(hw, model, { ...base, draftBytes: d.bytes }), options: { ...o, draftingUses: d.choice, draftingSkipped: d.skipped, othersHold: held, card } };
 }
 

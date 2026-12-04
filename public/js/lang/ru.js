@@ -979,8 +979,10 @@ export default {
     'При работе этой модели на видеокарте свободно только {free}: для них этого мало.',
   'The graphics card is nearly full: {used} of {total} is taken with this model working.':
     'Видеокарта почти заполнена: при работе этой модели занято {used} из {total}.',
-  'A card this full reads long requests slower. In the model’s settings lower the context, choose INT4 context memory or put pictures on the processor, then load the model again.':
-    'Такая заполненная видеокарта медленнее читает длинные запросы. В настройках модели уменьшите контекст, выберите память контекста INT4 или перенесите чтение картинок на процессор, затем загрузите модель заново.',
+  'A card this full reads slower, and writes slower the longer the conversation gets. In the model’s settings lower the context, choose INT4 context memory or put pictures on the processor, then load the model again.':
+    'Такая заполненная видеокарта медленнее читает, а пишет тем медленнее, чем длиннее разговор. В настройках модели уменьшите контекст, выберите память контекста INT4 или перенесите чтение картинок на процессор, затем загрузите модель заново.',
+  'A card this full reads slower, and writes slower the longer the conversation gets. Part of this model’s experts runs on the processor, so a smaller context will not free the card: in the model’s settings choose “Leave 20% for my work”, then load the model again.':
+    'Такая заполненная видеокарта медленнее читает, а пишет тем медленнее, чем длиннее разговор. Часть экспертов этой модели работает на процессоре, поэтому меньший контекст карту не освободит: в настройках модели выберите «Оставить 20% для работы» и загрузите модель заново.',
   'Other programs held {size} of the graphics card when the model was last loaded, so what you chose here does not fit beside the model and guesses from the text are used instead. Close those programs or lower the context, then load the model again.':
     'Когда модель загружалась в последний раз, другие программы занимали {size} видеопамяти, поэтому выбранное здесь не помещается рядом с моделью, и вместо него работают догадки по тексту. Закройте эти программы или уменьшите контекст, затем загрузите модель заново.',
   'This model already guesses with its own draft layer. A draft model made for it can be downloaded ({size}): code, tables and step-by-step explanations come faster still with it, plain text in Russian comes slower. You can switch between the two here.':

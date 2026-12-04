@@ -1,4 +1,18 @@
 {
+  "0.2.43": {
+    "en": [
+      "A model that does not fit on a separate graphics card no longer fills that card to the brim. Hearth now leaves the card room of its own (3 GB on a 24 GB card), because the engine takes more than its own count and a full card overflows into Windows' shared memory. Measured on a Radeon RX 7900 XTX with Qwen4 35B A3B Q4 at a 96K context, the same requests at 5K, 25K and 50K tokens: before, reading 315 tokens a second and writing 38, 16 and 6; with room, reading 1100 to 1700 and writing 34, 34 and 33. Models that fit, and Apple computers, load as before.",
+      "The warning about a nearly full card now gives advice that works for such a model (choose “Leave 20% for my work”: a smaller context does not free the card), and a size that only just fits is no longer called “fully on the graphics card”.",
+      "Get models estimates a size with the context memory it will really be loaded with and without its lookup table: at a large context the estimate was about 3 GB too high.",
+      "The line under the model in the sidebar names the engine that is running, not the computer's default one."
+    ],
+    "ru": [
+      "Модель, которая не помещается в отдельную видеокарту, больше не заполняет её до края. Hearth теперь сам оставляет карте запас (3 ГБ на карте 24 ГБ): движок занимает больше, чем сам рассчитывает, и полная карта переливается в общую память Windows, которая для неё очень медленная. По замерам на Radeon RX 7900 XTX с Qwen4 35B A3B Q4 и контекстом 96K, одни и те же запросы на 5, 25 и 50 тыс. токенов: раньше чтение 315 токенов в секунду, письмо 38, 16 и 6; с запасом чтение 1100–1700, письмо 34, 34 и 33. Модели, которые помещаются, и компьютеры Apple загружаются как раньше.",
+      "Предупреждение о почти полной видеокарте теперь даёт совет, который для такой модели работает (выбрать «Оставить 20% для работы»: меньший контекст карту не освобождает), а размер, который помещается только впритык, больше не называется «целиком на видеокарте».",
+      "«Скачать модели» оценивает размер с той памятью контекста, с которой модель действительно загрузится, и без таблицы поиска: при большом контексте оценка была завышена примерно на 3 ГБ.",
+      "Строка под моделью в боковой панели называет движок, который работает, а не тот, что у компьютера по умолчанию."
+    ]
+  },
   "0.2.42": {
     "en": [
       "Qwen4 35B A3B is in Get models: Qwen's newest open model for long agent work and coding, which also reads images. It needs engine llama.cpp b12969 or newer: Hearth says so on the model's card, passes over older engines when loading, and explains a failed load. Update the engine in Models → Engine first.",

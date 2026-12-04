@@ -122,6 +122,11 @@ The long version. For a quick look, see the [README](../README.md).
   the settings say when there is room for a helper. At every load Hearth also measures what other programs hold on
   the card, and a helper chosen by name that no longer fits beside the model is left out (guesses from the text
   instead), with the reason shown in the model's settings: an over-full card slows the whole model many times over.
+  A model whose experts do not all fit on a separate card leaves that card room of its own (3 GB on a 24 GB card):
+  the engine takes more than its own count, and filled to the brim the card overflows into Windows' shared memory.
+  Measured on the same card with Qwen4-35B-A3B Q4 at a 96K context, the same requests at 5K, 25K and 50K tokens: 1 GB
+  left free read 315 tokens a second and wrote 38, 16 and 6; with real room it read 1100 to 1700 and wrote 34, 34
+  and 33.
   For Qwen3.8-27B (and its fine-tunes) the model's settings also offer to download the
   makers' DFlash 2 drafter (1.1 GB, checked against its published checksum): faster still for code, tables and
   step-by-step explanations, slower for plain text in Russian. A downloaded drafter is used first, from the next load

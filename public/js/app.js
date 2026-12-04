@@ -43,7 +43,7 @@ function ModelCard() {
   const last = status?.settings?.lastModel;
   const m = e?.model || last;
   let sub = t('No model loaded');
-  if (e?.status === 'ready') sub = `${m?.quant || t('Ready')} · ${status.hardware?.backendLabel || ''}${e.ctx ? ` · ${Math.round(e.ctx / 1024)}K` : ''}`;
+  if (e?.status === 'ready') sub = `${m?.quant || t('Ready')} · ${status.engineLabel || status.hardware?.backendLabel || ''}${e.ctx ? ` · ${Math.round(e.ctx / 1024)}K` : ''}`;
   else if (e?.status === 'starting') sub = t('Loading…');
   else if (e?.status === 'error') sub = e.error === 'NO_ENGINE' ? t('Engine needed') : t('Could not load');
   else if (last) sub = t('Stopped · click to load');

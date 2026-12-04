@@ -332,7 +332,11 @@ export function keepCard(id, room) {
   if (!r || r.cancelled || r.state.status !== 'ready') return;
   const was = r.state.cardNow;
   r.state.cardNow = room;
-  if (room.tight && !was?.tight) log(`The graphics card is nearly full with this model working: ${gbText(room.used)} of ${gbText(room.total)} is taken. A card this full reads long requests slower. In the model's settings lower the context, choose INT4 context memory or put pictures on the processor, then load the model again.`, 'hearth', r);
+  if (!room.tight || was?.tight) return;
+  const advice = room.spills
+    ? 'Part of this model\'s experts runs on the processor, so a smaller context will not free the card: in the model\'s settings choose "Leave 20% for my work", then load the model again.'
+    : 'In the model\'s settings lower the context, choose INT4 context memory or put pictures on the processor, then load the model again.';
+  log(`The graphics card is nearly full with this model working: ${gbText(room.used)} of ${gbText(room.total)} is taken. A card this full reads slower, and writes slower the longer the conversation gets. ${advice}`, 'hearth', r);
 }
 
 // What other programs held on the card when a model was last loaded: the model's settings count it too.

@@ -78,7 +78,7 @@ test('after an answer the card of the loaded model is read and kept with that mo
     keep: (id, v) => (kept.push([id, v]), (state = { ...state, cardNow: v })),
   };
   await checkCard(2916 + 256, deps);
-  assert.deepEqual(kept, [['m1', { used: 24558452736, free: TOTAL - 24558452736, total: TOTAL, tight: true, tokens: 3172 }]]);
+  assert.deepEqual(kept, [['m1', { used: 24558452736, free: TOTAL - 24558452736, total: TOTAL, tight: true, tokens: 3172, spills: false }]]);
   await checkCard(4000, deps);
   assert.equal(reads, 1, 'a short request after it costs no second reading');
   await checkCard(62800, deps);

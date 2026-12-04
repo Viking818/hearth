@@ -246,6 +246,9 @@ export function backendChoices(hw) {
   return out;
 }
 
+/** The name of the engine type that is running (engine: engineState()), else of the one this computer would use. */
+export const runningLabel = (engine, hw) => BACKEND_LABELS[engine?.engine?.backend] || BACKEND_LABELS[hw?.backend] || '';
+
 export const BACKEND_LABELS = {
   metal: 'Apple Metal',
   cuda: 'NVIDIA CUDA',

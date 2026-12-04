@@ -98,7 +98,9 @@ export function checkCard(tokens, { state = engineState, hardware = detectHardwa
       if (hw.unified || !(hw.gpus || []).some((g) => g.vram >= 2 * GB)) return;
       const use = await read(hw, eng);
       if (!use || !(use.total > 0) || !(use.used >= 0)) return;
-      keep(eng.primary, { ...cardRoom(use.used, use.total), tokens });
+      // spills: experts of this model are on the processor, so the fit step filled the card: a smaller context would
+      // only move more experts onto it. Such a model needs more room left on the card (plan.mjs: cardHeadroom).
+      keep(eng.primary, { ...cardRoom(use.used, use.total), tokens, spills: Boolean(eng.plan && eng.plan.mode !== 'gpu') });
     } catch {
       // no reading: nothing is known, and nothing is said
     } finally {

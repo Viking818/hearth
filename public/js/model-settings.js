@@ -192,7 +192,7 @@ export function ModelSettingsDialog({ model, onClose }) {
         </div>
         <${FitBadge} fit=${plan} />
       </div>`}
-      ${!useColibri && card?.tight && html`<div class="notice warn" style="margin-top:10px"><${Icon} name="alert" /><div><b>${t('The graphics card is nearly full: {used} of {total} is taken with this model working.', { used: fmtMem(card.used), total: fmtMem(card.total) })}</b> ${t('A card this full reads long requests slower. In the model’s settings lower the context, choose INT4 context memory or put pictures on the processor, then load the model again.')}</div></div>`}
+      ${!useColibri && card?.tight && html`<div class="notice warn" style="margin-top:10px"><${Icon} name="alert" /><div><b>${t('The graphics card is nearly full: {used} of {total} is taken with this model working.', { used: fmtMem(card.used), total: fmtMem(card.total) })}</b> ${card?.spills ? t('A card this full reads slower, and writes slower the longer the conversation gets. Part of this model’s experts runs on the processor, so a smaller context will not free the card: in the model’s settings choose “Leave 20% for my work”, then load the model again.') : t('A card this full reads slower, and writes slower the longer the conversation gets. In the model’s settings lower the context, choose INT4 context memory or put pictures on the processor, then load the model again.')}</div></div>`}
 
       ${colibri?.supported && colibri?.available && html`<div class="ms-row ms-engine">
         <div class="grow" style="min-width:0">

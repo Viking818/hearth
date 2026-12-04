@@ -148,8 +148,11 @@ export function needsEngine(entry, engines = []) {
 }
 
 // A plain-words verdict for one size of a model on this computer (the same plan the engine will use).
+// The context memory is counted the way the model will be loaded (model-settings.mjs: INT8 from 64K up), and from
+// the weights alone: a lookup table that stays on the SSD is not part of them.
 export function fitFor(hw, size, { ctx = 32768, moe = false, mmproj = 0, layout } = {}) {
-  return planModel(hw, { size, moe, mmprojSize: mmproj, layout }, { ctx, vision: Boolean(mmproj) });
+  const weights = size - (layout?.table || 0);
+  return planModel(hw, { size: weights, moe, mmprojSize: mmproj, layout }, { ctx, vision: Boolean(mmproj), kv: ctx >= 65536 ? 'q8_0' : 'f16' });
 }
 
 // Best quality that runs comfortably; if none does, the one that leans least on the SSD.
